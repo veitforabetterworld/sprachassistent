@@ -396,7 +396,7 @@ impl Store {
 
     pub async fn pending_approval(&self, device: Uuid) -> Result<Option<PendingRun>> {
         Ok(sqlx::query_as(
-            "SELECT id, COALESCE(pending_tools, '{}'::jsonb) AS pending_tools, started_at FROM agent_runs
+            "SELECT id, COALESCE(pending_tools, '{}'::jsonb) AS pending_tools, started_at, user_text FROM agent_runs
              WHERE device_id = $1 AND status = 'waiting_for_approval'
              ORDER BY started_at DESC LIMIT 1",
         )
@@ -540,6 +540,7 @@ pub struct PendingRun {
     pub id: Uuid,
     pub pending_tools: Value,
     pub started_at: DateTime<Utc>,
+    pub user_text: String,
 }
 
 #[derive(Debug, Clone, FromRow)]

@@ -65,9 +65,8 @@ impl ChatMessage {
         }
     }
 
-    /// `google`: the request goes to Gemini, which needs the signatures of earlier tool calls;
-    /// other providers reject the unknown field.
-    fn to_api(&self, google: bool) -> Value {
+    /// Gemini needs the signatures of earlier tool calls. Other providers reject the field.
+    fn to_api(&self, flavor: Flavor) -> Value {
         if self.role == "tool" {
             return json!({
                 "role": "tool",
@@ -93,7 +92,7 @@ impl ChatMessage {
                             .any(|c| c.thought_signature.is_some());
                         (!signed && self.tool_calls[0].id == c.id).then_some(UNSIGNED)
                     });
-                    if let (true, Some(signature)) = (google, signature) {
+                    if let (Flavor::Gemini, Some(signature)) = (flavor, signature) {
                         call["extra_content"] = json!({"google": {"thought_signature": signature}});
                     }
                     call
@@ -178,6 +177,33 @@ impl Provider {
             nudge_tools: false,
         }
     }
+
+    /// What this endpoint needs beyond plain chat completions. Taken from the host, not the name.
+    pub fn flavor(&self) -> Flavor {
+        let host = reqwest::Url::parse(&self.base_url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+            .unwrap_or_default();
+        if host == "generativelanguage.googleapis.com" {
+            Flavor::Gemini
+        } else if host == "api.groq.com" || host.ends_with(".groq.com") {
+            Flavor::Groq
+        } else {
+            Flavor::Compatible
+        }
+    }
+}
+
+/// How a chat-completions host differs from the common shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Flavor {
+    /// Thought signatures and the shortest reasoning effort.
+    Gemini,
+    /// Tool names without `--`, and a repaired call when the request is rejected.
+    Groq,
+    /// OpenAI chat completions, no extras.
+    #[default]
+    Compatible,
 }
 
 /// A model that has not answered by then is overloaded or stuck; the next one is asked.
@@ -252,8 +278,8 @@ impl Llm {
         tools: &[ToolDef],
         force_tool: bool,
     ) -> Value {
-        let google = p.base_url.contains("generativelanguage.googleapis.com");
-        let api_messages: Vec<Value> = messages.iter().map(|m| m.to_api(google)).collect();
+        let flavor = p.flavor();
+        let api_messages: Vec<Value> = messages.iter().map(|m| m.to_api(flavor)).collect();
         let max_tokens = if json_mode {
             600
         } else if tools.is_empty() {
@@ -273,7 +299,7 @@ impl Llm {
         }
         // Gemini 3 thinks before every reply by default, 5 to 8 s for a spoken sentence.
         // It cannot be switched off there; "minimal" is the shortest.
-        if google {
+        if flavor == Flavor::Gemini {
             body["reasoning_effort"] = json!("minimal");
         }
         if !tools.is_empty() {
@@ -651,7 +677,7 @@ fn no_provider(attempts: Vec<Attempt>) -> anyhow::Error {
     failure(code, detail)
 }
 
-fn parse_turn(v: &Value, provider: &str) -> Result<ModelTurn> {
+fn parse_turn(v: &Value, provider: &str, flavor: Flavor) -> Result<ModelTurn> {
     let msg = &v["choices"][0]["message"];
     let content = match &msg["content"] {
         Value::String(s) => s.clone(),
@@ -659,7 +685,12 @@ fn parse_turn(v: &Value, provider: &str) -> Result<ModelTurn> {
     };
     let tool_calls: Vec<ToolCall> = msg["tool_calls"]
         .as_array()
-        .map(|calls| calls.iter().filter_map(parse_tool_call).collect())
+        .map(|calls| {
+            calls
+                .iter()
+                .filter_map(|call| parse_tool_call(call, flavor))
+                .collect()
+        })
         .unwrap_or_default();
     if content.is_empty() && tool_calls.is_empty() {
         return Err(failure("llm.empty_reply", "Antwort ohne Inhalt"));
@@ -679,16 +710,20 @@ fn parse_turn(v: &Value, provider: &str) -> Result<ModelTurn> {
     })
 }
 
-fn parse_tool_call(v: &Value) -> Option<ToolCall> {
+fn parse_tool_call(v: &Value, flavor: Flavor) -> Option<ToolCall> {
     let id = v["id"].as_str().unwrap_or("call").to_string();
     let name = v["function"]["name"].as_str()?.to_string();
     let arguments = match &v["function"]["arguments"] {
         Value::String(s) => s.clone(),
         other => other.to_string(),
     };
-    let thought_signature = v["extra_content"]["google"]["thought_signature"]
-        .as_str()
-        .map(str::to_string);
+    let thought_signature = (flavor == Flavor::Gemini)
+        .then(|| {
+            v["extra_content"]["google"]["thought_signature"]
+                .as_str()
+                .map(str::to_string)
+        })
+        .flatten();
     Some(ToolCall {
         id,
         name,
@@ -756,7 +791,7 @@ impl ChatModel for Llm {
             let body = Self::body(p, messages, true, false, tools, false);
             match self.post(p, &body, ANSWER_WAIT).await {
                 Ok(resp) => {
-                    let mut turn = read_streamed_turn(resp, &p.name, &pieces).await?;
+                    let mut turn = read_streamed_turn(resp, &p.name, p.flavor(), &pieces).await?;
                     turn.nudge_tools = p.nudge_tools;
                     tracing::info!(
                         "{}: Stream-Ende {}, {} Tokens, {} Werkzeugaufrufe",
@@ -769,9 +804,15 @@ impl ChatModel for Llm {
                 }
                 Err(e) => {
                     let text = e.to_string();
-                    if let Some(call) = salvage_tool_call(&text, tools) {
-                        tracing::warn!("{}: Werkzeugaufruf korrigiert auf {}", p.name, call.name);
-                        return Ok(salvaged_turn(p, call));
+                    if p.flavor() == Flavor::Groq {
+                        if let Some(call) = salvage_tool_call(&text, tools) {
+                            tracing::warn!(
+                                "{}: Werkzeugaufruf korrigiert auf {}",
+                                p.name,
+                                call.name
+                            );
+                            return Ok(salvaged_turn(p, call));
+                        }
                     }
                     tracing::warn!("{} fehlgeschlagen: {}", p.name, redact(&format!("{e:#}")));
                     errors.push(attempt(p, &e));
@@ -804,15 +845,18 @@ struct StreamedTurn {
     finish: String,
     input_tokens: i32,
     output_tokens: i32,
+    flavor: Flavor,
 }
 
 impl StreamedTurn {
     /// Takes one chunk; returns its reply text, if it has any.
     fn take(&mut self, v: &Value) -> Option<String> {
         // Groq reports usage under `x_groq` in the last chunk, others under `usage`.
-        let usage = Some(&v["usage"])
-            .filter(|u| u.is_object())
-            .or_else(|| Some(&v["x_groq"]["usage"]).filter(|u| u.is_object()));
+        let usage = Some(&v["usage"]).filter(|u| u.is_object()).or_else(|| {
+            (self.flavor == Flavor::Groq)
+                .then(|| &v["x_groq"]["usage"])
+                .filter(|u| u.is_object())
+        });
         if let Some(usage) = usage {
             self.input_tokens = usage["prompt_tokens"].as_i64().unwrap_or(0) as i32;
             self.output_tokens = usage["completion_tokens"].as_i64().unwrap_or(0) as i32;
@@ -850,8 +894,12 @@ impl StreamedTurn {
                 Value::Null => {}
                 other => call.arguments.push_str(&other.to_string()),
             }
-            if let Some(signature) = part["extra_content"]["google"]["thought_signature"].as_str() {
-                call.thought_signature = Some(signature.to_string());
+            if self.flavor == Flavor::Gemini {
+                if let Some(signature) =
+                    part["extra_content"]["google"]["thought_signature"].as_str()
+                {
+                    call.thought_signature = Some(signature.to_string());
+                }
             }
         }
         let text = choice["delta"]["content"]
@@ -895,9 +943,13 @@ impl StreamedTurn {
 async fn read_streamed_turn(
     resp: reqwest::Response,
     provider: &str,
+    flavor: Flavor,
     pieces: &mpsc::Sender<String>,
 ) -> Result<ModelTurn> {
-    let mut turn = StreamedTurn::default();
+    let mut turn = StreamedTurn {
+        flavor,
+        ..StreamedTurn::default()
+    };
     let mut bytes = resp.bytes_stream();
     // Bytes, not String: a UTF-8 character can be split across network chunks.
     let mut buf: Vec<u8> = Vec::new();
@@ -942,7 +994,7 @@ impl Llm {
         let body = Self::body(provider, messages, false, json_mode, tools, force_tool);
         match self.post(provider, &body, ANSWER_WAIT).await {
             Ok(resp) => {
-                let mut turn = parse_turn(&resp.json().await?, &provider.name)?;
+                let mut turn = parse_turn(&resp.json().await?, &provider.name, provider.flavor())?;
                 turn.nudge_tools = provider.nudge_tools;
                 tracing::info!(
                     "{}: Ende {}, {} Tokens",
@@ -954,13 +1006,15 @@ impl Llm {
             }
             Err(e) => {
                 let text = e.to_string();
-                if let Some(call) = salvage_tool_call(&text, tools) {
-                    tracing::warn!(
-                        "{}: Werkzeugaufruf korrigiert auf {}",
-                        provider.name,
-                        call.name
-                    );
-                    return Ok(salvaged_turn(provider, call));
+                if provider.flavor() == Flavor::Groq {
+                    if let Some(call) = salvage_tool_call(&text, tools) {
+                        tracing::warn!(
+                            "{}: Werkzeugaufruf korrigiert auf {}",
+                            provider.name,
+                            call.name
+                        );
+                        return Ok(salvaged_turn(provider, call));
+                    }
                 }
                 Err(e)
             }
@@ -1043,6 +1097,20 @@ fn sse_tokens(resp: reqwest::Response, provider: String) -> TokenStream {
 mod tests {
     use super::*;
 
+    #[test]
+    fn flavor_follows_the_host() {
+        let flavor = |url| Provider::new("x", url, String::new(), "m".into()).flavor();
+        assert_eq!(
+            flavor("https://generativelanguage.googleapis.com/v1beta/openai"),
+            Flavor::Gemini
+        );
+        assert_eq!(
+            flavor("https://api.groq.com/openai/v1"),
+            Flavor::Groq
+        );
+        assert_eq!(flavor("http://127.0.0.1:11434/v1"), Flavor::Compatible);
+    }
+
     #[tokio::test]
     async fn timeouts_and_refused_connections_say_so() {
         let llm = Llm::new().unwrap();
@@ -1089,7 +1157,10 @@ mod tests {
 
     #[test]
     fn a_streamed_turn_assembles_text_and_tool_calls() {
-        let mut groq = StreamedTurn::default();
+        let mut groq = StreamedTurn {
+            flavor: Flavor::Groq,
+            ..StreamedTurn::default()
+        };
         let chunks = [
             json!({"choices": [{"delta": {"content": "Ich schaue "}}]}),
             json!({"choices": [{"delta": {"content": "nach."}}]}),
@@ -1111,7 +1182,10 @@ mod tests {
         assert_eq!(turn.finish_reason, "tool_calls");
 
         // Gemini: whole calls without index, the first one signed.
-        let mut gemini = StreamedTurn::default();
+        let mut gemini = StreamedTurn {
+            flavor: Flavor::Gemini,
+            ..StreamedTurn::default()
+        };
         gemini.take(&json!({"choices": [{"delta": {"tool_calls": [
             {"id": "x", "function": {"name": "a", "arguments": "{}"},
              "extra_content": {"google": {"thought_signature": "sig"}}}
@@ -1165,7 +1239,7 @@ mod tests {
                 thought_signature: None,
             }],
         };
-        let api = message.to_api(false);
+        let api = message.to_api(Flavor::Compatible);
         assert_eq!(api["tool_calls"][0]["function"]["name"], "echo");
         assert!(api["content"].is_null());
         assert!(api["tool_calls"][0].get("extra_content").is_none());
@@ -1180,7 +1254,7 @@ mod tests {
                 {"id": "b", "type": "function", "function": {"name": "web_research", "arguments": "{}"}}
             ]}}]
         });
-        let turn = parse_turn(&v, "Google Gemini").unwrap();
+        let turn = parse_turn(&v, "Google Gemini", Flavor::Gemini).unwrap();
         assert_eq!(
             turn.tool_calls[0].thought_signature.as_deref(),
             Some("sig-a")
@@ -1191,14 +1265,14 @@ mod tests {
             tool_call_id: None,
             tool_calls: turn.tool_calls,
         };
-        let google = message.to_api(true);
+        let google = message.to_api(Flavor::Gemini);
         assert_eq!(
             google["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
             "sig-a"
         );
         // Parallel calls: only the first carries one, as Gemini sent them.
         assert!(google["tool_calls"][1].get("extra_content").is_none());
-        assert!(message.to_api(false)["tool_calls"][0]
+        assert!(message.to_api(Flavor::Compatible)["tool_calls"][0]
             .get("extra_content")
             .is_none());
 
@@ -1215,7 +1289,7 @@ mod tests {
             }],
         };
         assert_eq!(
-            unsigned.to_api(true)["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
+            unsigned.to_api(Flavor::Gemini)["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
             UNSIGNED
         );
     }
@@ -1251,7 +1325,7 @@ mod tests {
             }],
             "usage": {"prompt_tokens": 3, "completion_tokens": 4}
         });
-        let turn = parse_turn(&v, "Groq").unwrap();
+        let turn = parse_turn(&v, "Groq", Flavor::Groq).unwrap();
         assert_eq!(turn.tool_calls[0].name, "echo");
         assert_eq!(turn.input_tokens, 3);
         assert_eq!(turn.provider, "Groq");

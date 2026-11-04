@@ -44,7 +44,7 @@ impl RateGate {
 const SEARCH_LIMIT: usize = 5;
 
 /// Goes into the system prompt while `web_research` is offered.
-const RESEARCH_GUIDE: &str = "Nachrichten holst du mit web_research und action news, Webseiten mit action search, Seiten lesen mit action follow. follow nimmt eine url oder bis zu drei urls auf einmal, aus der Suche oder aus den Links am Ende einer gelesenen Seite. Folge den Links, die zur Frage passen, bis sie beantwortet ist. Schreibe ab dem zweiten Schritt in kontext deinen neuen Kontext mit dem, was du bisher gefunden hast; ältere Seiten bekommst du danach nicht mehr zu sehen. Fasse die Ereignisse zusammen und nenne die Quelle. Sage nicht, es gäbe nur Links.";
+const RESEARCH_GUIDE: &str = "Nachrichten holst du mit web_research und action news, Webseiten mit action search, Seiten lesen mit action follow. follow nimmt eine url oder bis zu drei urls auf einmal, aus der Suche oder aus den Links am Ende einer gelesenen Seite. Folge den Links, die zur Frage passen, bis sie beantwortet ist. Schreibe ab dem zweiten Schritt in kontext deinen neuen Kontext mit dem, was du bisher gefunden hast; ältere Seiten bekommst du danach nicht mehr zu sehen. Fasse nur zusammen, was in den Ergebnissen steht, und nenne die Quelle. Erfinde keine Meldung. Steht in einem tool_result Fehler:, korrigiere die Argumente und rufe neu auf. Sage nicht, es gäbe nur Links.";
 
 #[derive(Debug, Clone)]
 pub struct ToolOffer {
