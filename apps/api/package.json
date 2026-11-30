@@ -9,8 +9,9 @@
     "dev": "tsx src/migrate.ts && tsx watch src/index.ts",
     "migrate": "node dist/migrate.js",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint src",
+    "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@veit/api-keys": "workspace:*",
@@ -29,6 +30,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "bcryptjs": "^3.0.3",
     "eslint": "^9.17.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

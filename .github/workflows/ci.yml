@@ -34,6 +34,15 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sprachassistent
+          POSTGRES_PASSWORD: sprachassistent
+          POSTGRES_DB: sprachassistent
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sprachassistent" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +58,10 @@ jobs:
         run: pnpm typecheck
       - name: Lint
         run: pnpm lint
+      - name: API-Vertragstest gegen Postgres
+        env:
+          DATABASE_URL: postgres://sprachassistent:sprachassistent@localhost:5432/sprachassistent
+        run: pnpm test
       - run: pnpm build
       - name: Submodule pins
         run: pnpm check:submodules
