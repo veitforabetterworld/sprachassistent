@@ -98,26 +98,27 @@ src/                 Rust-Sprachserver
   page.rs            HTML als knapper Text ohne Kopf, Menüs und Linklisten
   browser.rs         Headless-Chromium für JavaScript-Seiten, Proxy nur zu öffentlichen Adressen
   sentences.rs       Antwort-Stream in Sätze zerlegen
-db/migrations/       Nummerierte SQL-Migrationen, angewandt von apps/api
-apps/api/            Web-API: @veit/auth-server, @veit/api-keys, Admin-Routen
+apps/api/            Web-API (Fastify): @veit/auth-server, @veit/api-keys, Admin-Routen
+apps/api/drizzle/    Migrationen (drizzle-kit aus apps/api/src/db/schema.ts), angewandt von veit-db-migrate
 apps/web/            Adminbereich: @veit/react-auth, -account, -api-keys, -controls
-veit-framework/      Submodule (Pin origin/development)
+veit-framework/      Submodule (Pin origin/development bzw. Branch aus .gitmodules)
 firmware/            ESP32 (PlatformIO, Arduino); wakewords/ enthält die Modelle
 training/            Wake-Word-Training (Aufnahme, TTS, microWakeWord in Docker)
-compose.yaml         Self-Hosting; Images aus deployments/docker/
-deployments/build/   Cross-Compile für den Pi (Docker, Debian bookworm → aarch64)
-deployments/pi/      Pi-Betrieb ohne Docker: Bootstrap, Runtime-Reload, nginx, pm2, Modell-Download
+compose.yaml         Self-Hosting; Images aus deploy/docker/
+deploy/              Pi-Betrieb mit release.sh: release.conf, ecosystem.config.cjs, nginx-Vorlage, Instanz-Beispiel
+deploy/build/        Cross-Compile für den Pi (Docker, Debian bookworm → aarch64)
+deploy/host/         Was der Sprachserver auf dem Host braucht: Modelle, SearXNG, Chromium (bei jedem Deploy)
 ```
 
 ### Konfiguration
 
-In `.env` stehen nur Datenbank und `CREDENTIALS_KEY` (Vorlage `.env.example`); alles andere liegt in der Datenbank und wird im Adminbereich gepflegt (Chatbots, API-Schlüssel mit der Berechtigung `device.talk`, Werkzeuge, KI-Modelle, Einstellungen, Benutzer). Das erste Konto wird Admin; danach ist die Registrierung geschlossen.
+In `.env` (Docker, lokal) stehen nur Datenbank und `CREDENTIALS_KEY` (Vorlage `.env.example`); auf dem Pi stattdessen Instanz-Datei, `STATE_DIR/env` und `STATE_DIR/keys/master.key` (siehe Pi-Betrieb). Alles andere liegt in der Datenbank und wird im Adminbereich gepflegt (Chatbots, API-Schlüssel mit der Berechtigung `device.talk`, Werkzeuge, KI-Modelle, Einstellungen, Benutzer). Das erste Konto wird Admin; danach ist die Registrierung geschlossen.
 
-Die Internetrecherche (`web_research`, Aktionen `news` und `search`) fragt nur das selbstgehostete SearXNG unter `SEARXNG_URL` (JSON-Format an, `deployments/pi/searxng/settings.yml`). Ist es nicht erreichbar, meldet das Werkzeug einen Fehler.
+Die Internetrecherche (`web_research`, Aktionen `news` und `search`) fragt nur das selbstgehostete SearXNG unter `SEARXNG_URL` (JSON-Format an, `deploy/host/searxng/settings.yml`). Ist es nicht erreichbar, meldet das Werkzeug einen Fehler.
 
 Der Agent erkennt Werkzeuge nie am Namen. Jedes eingeschaltete Werkzeug eines Chatbots geht an das Modell. Wie er ein Werkzeug behandelt, folgt allein aus den MCP-Annotationen: `readOnlyHint: true` liest (mit `openWorldHint: true` von außen, darf länger dauern und mehrere Schritte machen), `readOnlyHint: false` ändert etwas und wartet, solange es ein Lesewerkzeug gibt, auf einen Blick auf den Stand; ohne Annotation wird nichts angenommen. Eine längere Anleitung zu einem Werkzeug (`ToolOffer::guide`) steht im Systemprompt, solange es angeboten wird.
 
-`follow` liest bis zu drei Seiten und hängt die Links samt Titel an. Liefert eine Seite kaum Text, lädt sie ein Headless-Chromium (`BROWSER_BIN`, sonst `/usr/bin/chromium`). Chromium läuft nie als root, sondern per `setpriv` als `sprachassistent-browser`, ohne Bilder, und erreicht das Netz nur über einen Proxy im Sprachserver, der ausschließlich https zu öffentlichen Adressen durchlässt (Pi: `deployments/pi/browser.sh`; Docker: im Image, die Sandbox braucht `deployments/docker/seccomp-chromium.json`).
+`follow` liest bis zu drei Seiten und hängt die Links samt Titel an. Liefert eine Seite kaum Text, lädt sie ein Headless-Chromium (`BROWSER_BIN`, sonst `/usr/bin/chromium`). Chromium läuft nie als root, sondern per `setpriv` als `sprachassistent-browser`, ohne Bilder, und erreicht das Netz nur über einen Proxy im Sprachserver, der ausschließlich https zu öffentlichen Adressen durchlässt (Pi: `deploy/host/browser.sh`; Docker: im Image, die Sandbox braucht `deploy/docker/seccomp-chromium.json`).
 
 ### API für die ESPs
 
@@ -137,23 +138,27 @@ git submodule update --init --recursive
 pnpm install && pnpm build:deps
 docker run -d --name sa-pg -e POSTGRES_PASSWORD=sprachassistent -e POSTGRES_USER=sprachassistent -p 5432:5432 postgres:17
 cp .env.example .env
-pnpm dev:api        # migriert die Datenbank, dann Web-API :3022
+pnpm dev:api        # migriert die Datenbank (db:migrate), dann Web-API :3022
 pnpm dev:web        # Adminbereich :5183 (Proxy auf :3020 und :3022)
 docker run -d --name sa-searxng -p 127.0.0.1:8888:8080 -e SEARXNG_SECRET=lokal \
-  -v "$PWD/deployments/pi/searxng/settings.yml:/etc/searxng/settings.yml:ro" searxng/searxng:2026.10.27-b5ed73fcb
-bash deployments/pi/download-models.sh
+  -v "$PWD/deploy/host/searxng/settings.yml:/etc/searxng/settings.yml:ro" searxng/searxng:2026.10.27-b5ed73fcb
+bash deploy/host/download-models.sh
 cargo run           # Sprachserver :3020 (Linux; ohne Modelle: --no-default-features)
 ```
 
 ### Datenbank
 
-Das Schema entsteht aus `db/migrations/NNNN_name.sql`. Jede Datei läuft genau einmal, in Namensreihenfolge, und wird in `schema_migrations` vermerkt. Migriert wird nur an einer Stelle: `pnpm --filter @sprachassistent/api migrate` (Docker: beim Start von `web`, Pi: in `runtime-reload.sh`, lokal: `pnpm dev:api`). Fehlt eine Migration, starten Web-API und Sprachserver nicht und nennen sie.
+Das Schema steht in `apps/api/src/db/schema.ts` (drizzle). Nach einer Änderung erzeugt `pnpm --filter @sprachassistent/api db:generate` die Migration in `apps/api/drizzle/`; die CI prüft, dass Schema und Migrationen übereinstimmen. Ausgeführt werden sie von `veit-db-migrate` aus veit-framework (`@veit/db/migrate`): erst das Schema der Framework-Pakete (Konten, API-Keys, `apps/api/src/db/migrations.ts`), dann die SQL-Dateien (Journal `drizzle.__drizzle_migrations`), dann Code-Migrationen (`veit_code_migrations`). Migriert wird nur an einer Stelle: `pnpm --filter @sprachassistent/api db:migrate` (Docker: beim Start von `web`, Pi: `release.sh` vor dem Umschalten, lokal: `pnpm dev:api`). Fehlt eine Migration, starten Web-API und Sprachserver nicht und nennen sie.
+
+`0000_baseline` ist der Stand der früheren `db/migrations` (0001, 0002 und die Datenumstellung `data_0001_secret_box`). Auf einer Datenbank, die `devices` schon hat, wird sie nur verbucht (`--baseline-table public.devices`); die alte Tabelle `schema_migrations` bleibt liegen. Eine ältere Datenbank zuerst mit dem Stand `3e33515` migrieren.
 
 Eine Änderung bekommt immer eine neue Datei, eine angewandte wird nicht mehr bearbeitet. Bis beide Server neu gestartet sind, läuft kurz noch der alte Code gegen das neue Schema: Spalten erst hinzufügen, später in einer eigenen Migration entfernen.
 
 ### Tests
 
-Ohne `TEST_DATABASE_URL` werden die API-Tests übersprungen. Sie legen pro Lauf die Datenbank `sa_api_tests` frisch an; jeder Test arbeitet mit eigenen Nutzern und Chatbots, so laufen sie parallel.
+`pnpm test` prüft den HTTP-Vertrag der Web-API gegen eine echte Datenbank (`DATABASE_URL`, sonst übersprungen). Die CI testet außerdem die Migrationen (`scripts/ci/test-migrations.sh`: bestehende und frische Datenbank, Vergleich mit dem Katalog der Produktion) und einen echten Durchlauf von `release.sh` mit pm2 (`scripts/ci/test-release.sh`).
+
+Ohne `TEST_DATABASE_URL` werden die API-Tests des Sprachservers übersprungen. Sie legen pro Lauf die Datenbank `sa_api_tests` frisch an; jeder Test arbeitet mit eigenen Nutzern und Chatbots, so laufen sie parallel.
 
 ```bash
 docker run -d --name sa-test-pg -p 127.0.0.1:55432:5432 -e POSTGRES_USER=t -e POSTGRES_DB=t -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
@@ -173,7 +178,15 @@ Der Pre-Commit-Hook (`pnpm install` richtet ihn ein) und die CI brechen bei Vers
 
 ### Pi-Betrieb ohne Docker (sprachassistent.plenivo.de)
 
-Einmalig als root: `DEPLOY_PUBKEY="ssh-ed25519 …" bash deployments/pi/bootstrap.sh` (Postgres, `.env`, Modelle, SearXNG, Chromium, deSEC-CNAME, Zertifikat, nginx). Ein Push auf `deploy` baut per GitHub Actions (`deployments/build/`, Cross-Compile für den Cortex-A76 des Pi 5) und kopiert alles auf den Pi; `runtime-reload.sh` migriert und startet pm2 neu. Im GitHub-Environment `production`: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `DEPLOY_PATH`.
+Instanz `sprachassistent` mit `veit-framework/scripts/deploy/release.sh` (Doku: `veit-framework/docs/deploy-release.md`):
+
+- `/etc/veit/sprachassistent/instance.env` (root, 600; Vorlage `deploy/instances/sprachassistent.env.example`): Domain, `PORT_VOICE` (3020, Sprachserver), `PORT_API` (3022, Web-API), `DATABASE_URL` (eigene Rolle), `STATE_DIR`, `WEB_ROOT`.
+- `STATE_DIR` (`/srv/veit/sprachassistent`): `env` (`SEARXNG_SECRET`), `keys/master.key` (Hauptschlüssel, früher `CREDENTIALS_KEY`; Web-API und Sprachserver lesen ihn), `models/` (Sprachmodelle), `searxng/`, `releases/`, `current`.
+- Ein Push auf `deploy` (oder `gh workflow run deploy.yml`) baut in GitHub Actions Web-API, Adminbereich und den Sprachserver (Cross-Compile für den Cortex-A76 des Pi 5, `deploy/build/`) und ruft auf dem Pi `release.sh` auf: Release-Ordner, `pnpm install --prod`, Modelle/SearXNG/Chromium (`hook_after_install`), Sicherung, Migration, Umschalten, pm2 (`sprachassistent-voice`, `sprachassistent-web`), Health-Check, sonst Rollback. Gebaut wird auf dem Pi nichts: der Rust-Build mit sherpa-onnx braucht dort viel Zeit und Speicher neben der Produktion von plenivo, und das Artefakt ist in der CI geprüft.
+- nginx-Site aus `deploy/nginx-instance.conf`: `bash veit-framework/scripts/deploy/render-nginx.sh --instance sprachassistent --template deploy/nginx-instance.conf`.
+- GitHub-Environment `production`: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, optional `SSH_KNOWN_HOSTS`.
+
+Die Umstellung vom früheren Betrieb aus `/root/sprachassistent` beschreibt das ops-Skript `sprachassistent-umstellung.sh`.
 
 Branches: `development` (CI testet und baut), `deploy` (Produktion).
 

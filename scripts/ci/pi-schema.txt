@@ -1,0 +1,213 @@
+col|agent_run_steps|duration_ms|integer|true|0|
+col|agent_run_steps|error|text|true|''::text|
+col|agent_run_steps|id|bigint|true||a
+col|agent_run_steps|kind|text|true||
+col|agent_run_steps|name|text|true|''::text|
+col|agent_run_steps|payload|jsonb|true|'{}'::jsonb|
+col|agent_run_steps|run_id|uuid|true||
+col|agent_run_steps|seq|integer|true||
+col|agent_runs|channel|text|true||
+col|agent_runs|device_id|uuid|true||
+col|agent_runs|error|text|true|''::text|
+col|agent_runs|final_text|text|true|''::text|
+col|agent_runs|finished_at|timestamp with time zone|false||
+col|agent_runs|id|uuid|true|gen_random_uuid()|
+col|agent_runs|input_tokens|integer|true|0|
+col|agent_runs|iterations|integer|true|0|
+col|agent_runs|output_tokens|integer|true|0|
+col|agent_runs|pending_tools|jsonb|false||
+col|agent_runs|started_at|timestamp with time zone|true|now()|
+col|agent_runs|status|text|true||
+col|agent_runs|user_id|bigint|true||
+col|agent_runs|user_text|text|true||
+col|app_settings|key|text|true||
+col|app_settings|updated_at|timestamp with time zone|true|now()|
+col|app_settings|value|text|true||
+col|device_messages|content|text|true||
+col|device_messages|created_at|timestamp with time zone|true|now()|
+col|device_messages|device_id|uuid|true||
+col|device_messages|id|bigint|true||a
+col|device_messages|metadata|jsonb|true|'{}'::jsonb|
+col|device_messages|role|text|true||
+col|devices|busy_phrase|text|true|'Einen Moment.'::text|
+col|devices|context|text|true|'Neuer Chat, noch kein Gespräch. Nutzer: unbekannt. Thema: keins.'::text|
+col|devices|created_at|timestamp with time zone|true|now()|
+col|devices|id|uuid|true|gen_random_uuid()|
+col|devices|max_iterations|integer|true|6|
+col|devices|name|text|true||
+col|devices|persona|text|true|''::text|
+col|devices|provider_id|uuid|false||
+col|devices|speed|real|true|1.0|
+col|devices|still_busy_phrase|text|true|'Ich bin noch dran.'::text|
+col|devices|tools_enabled|boolean|true|true|
+col|devices|user_id|bigint|false||
+col|devices|voice|text|true|'vits-piper-de_DE-thorsten-medium'::text|
+col|llm_providers|api_key|text|true|''::text|
+col|llm_providers|base_url|text|true||
+col|llm_providers|created_at|timestamp with time zone|true|now()|
+col|llm_providers|enabled|boolean|true|true|
+col|llm_providers|id|uuid|true|gen_random_uuid()|
+col|llm_providers|model|text|true||
+col|llm_providers|name|text|true||
+col|llm_providers|nudge_tools|boolean|true|false|
+col|llm_providers|priority|integer|true|0|
+col|llm_providers|user_id|bigint|false||
+col|mcp_servers|args|jsonb|true|'[]'::jsonb|
+col|mcp_servers|auth_type|text|true|'none'::text|
+col|mcp_servers|command|text|true|''::text|
+col|mcp_servers|created_at|timestamp with time zone|true|now()|
+col|mcp_servers|enabled|boolean|true|true|
+col|mcp_servers|id|uuid|true|gen_random_uuid()|
+col|mcp_servers|last_error_detail|text|true|''::text|
+col|mcp_servers|last_error|text|true|''::text|
+col|mcp_servers|last_ok_at|timestamp with time zone|false||
+col|mcp_servers|name|text|true||
+col|mcp_servers|oauth_enc|text|true|''::text|
+col|mcp_servers|preset|text|true|''::text|
+col|mcp_servers|secret_enc|text|true|''::text|
+col|mcp_servers|status|text|true|'unknown'::text|
+col|mcp_servers|transport|text|true|'http'::text|
+col|mcp_servers|url|text|true|''::text|
+col|mcp_servers|user_id|bigint|true||
+col|mcp_tools|annotations|jsonb|true|'{}'::jsonb|
+col|mcp_tools|description|text|true|''::text|
+col|mcp_tools|effect|text|false||
+col|mcp_tools|enabled|boolean|true|true|
+col|mcp_tools|id|bigint|true||a
+col|mcp_tools|input_schema|jsonb|true|'{}'::jsonb|
+col|mcp_tools|name|text|true||
+col|mcp_tools|present|boolean|true|true|
+col|mcp_tools|server_id|uuid|true||
+col|native_tool_policies|effect|text|true||
+col|native_tool_policies|enabled|boolean|true|true|
+col|native_tool_policies|name|text|true||
+col|native_tool_policies|user_id|bigint|true||
+col|oauth_states|expires_at|timestamp with time zone|true||
+col|oauth_states|server_id|uuid|true||
+col|oauth_states|state|text|true||
+col|oauth_states|user_id|bigint|true||
+col|schema_migrations|applied_at|timestamp with time zone|true|now()|
+col|schema_migrations|name|text|true||
+col|user_api_keys|all_resources|boolean|true||
+col|user_api_keys|created_at|timestamp with time zone|true|now()|
+col|user_api_keys|id|uuid|true|gen_random_uuid()|
+col|user_api_keys|key_enc|text|false||
+col|user_api_keys|key_hash|text|true||
+col|user_api_keys|key_prefix|text|true||
+col|user_api_keys|label|text|true||
+col|user_api_keys|last_used_at|timestamp with time zone|false||
+col|user_api_keys|permissions|text[]|true||
+col|user_api_keys|resources|text[]|true|'{}'::text[]|
+col|user_api_keys|revoked_at|timestamp with time zone|false||
+col|user_api_keys|user_id|bigint|true||
+col|user_mfa_challenges|email_otp_expires_at|timestamp with time zone|false||
+col|user_mfa_challenges|email_otp_hash|text|false||
+col|user_mfa_challenges|email_send_count|integer|true|0|
+col|user_mfa_challenges|expires_at|timestamp with time zone|true||
+col|user_mfa_challenges|id|bigint|true||a
+col|user_mfa_challenges|last_email_sent_at|timestamp with time zone|false||
+col|user_mfa_challenges|password_insecure|boolean|true|false|
+col|user_mfa_challenges|password_security_reasons|text[]|true|'{}'::text[]|
+col|user_mfa_challenges|token_hash|text|true||
+col|user_mfa_challenges|user_id|bigint|true||
+col|user_password_resets|created_at|timestamp with time zone|true|now()|
+col|user_password_resets|email_hash|text|true||
+col|user_password_resets|expires_at|timestamp with time zone|true||
+col|user_password_resets|id|bigint|true||a
+col|user_password_resets|request_ip|text|false||
+col|user_password_resets|token_hash|text|true||
+col|user_password_resets|used_at|timestamp with time zone|false||
+col|user_password_resets|user_id|bigint|false||
+col|user_sessions|device_name|text|false||
+col|user_sessions|expires_at|timestamp with time zone|true||
+col|user_sessions|id|bigint|true||a
+col|user_sessions|ip_address|text|false||
+col|user_sessions|last_used_at|timestamp with time zone|false||
+col|user_sessions|login_time|timestamp with time zone|true|now()|
+col|user_sessions|revoked_at|timestamp with time zone|false||
+col|user_sessions|token_hash|text|true||
+col|user_sessions|user_agent|text|false||
+col|user_sessions|user_id|bigint|true||
+col|users|created_at|timestamp with time zone|true|now()|
+col|users|email_verification_expires_at|timestamp with time zone|false||
+col|users|email_verification_token|text|false||
+col|users|email_verified_at|timestamp with time zone|false||
+col|users|email|text|true||
+col|users|first_name|text|true||
+col|users|id|bigint|true||a
+col|users|is_admin|boolean|true|false|
+col|users|last_name|text|true||
+col|users|mfa_email_setup_code_hash|text|false||
+col|users|mfa_email_setup_expires_at|timestamp with time zone|false||
+col|users|mfa_enabled|boolean|true|false|
+col|users|mfa_method|text|false||
+col|users|mfa_totp_secret_enc|text|false||
+col|users|mfa_totp_setup_expires_at|timestamp with time zone|false||
+col|users|mfa_totp_setup_secret_enc|text|false||
+col|users|password_hash|text|true||
+con|agent_run_steps|agent_run_steps_pkey|PRIMARY KEY (id)
+con|agent_run_steps|agent_run_steps_run_id_fkey|FOREIGN KEY (run_id) REFERENCES agent_runs(id) ON DELETE CASCADE
+con|agent_runs|agent_runs_device_id_fkey|FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+con|agent_runs|agent_runs_pkey|PRIMARY KEY (id)
+con|agent_runs|agent_runs_user_fk|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|app_settings|app_settings_pkey|PRIMARY KEY (key)
+con|device_messages|device_messages_device_id_fkey|FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+con|device_messages|device_messages_pkey|PRIMARY KEY (id)
+con|devices|devices_pkey|PRIMARY KEY (id)
+con|devices|devices_provider_id_fkey|FOREIGN KEY (provider_id) REFERENCES llm_providers(id) ON DELETE SET NULL
+con|devices|devices_user_fk|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|llm_providers|llm_providers_pkey|PRIMARY KEY (id)
+con|llm_providers|llm_providers_user_fk|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|mcp_servers|mcp_servers_pkey|PRIMARY KEY (id)
+con|mcp_servers|mcp_servers_user_fk|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|mcp_tools|mcp_tools_pkey|PRIMARY KEY (id)
+con|mcp_tools|mcp_tools_server_id_fkey|FOREIGN KEY (server_id) REFERENCES mcp_servers(id) ON DELETE CASCADE
+con|mcp_tools|mcp_tools_server_id_name_key|UNIQUE (server_id, name)
+con|native_tool_policies|native_tool_policies_pkey|PRIMARY KEY (user_id, name)
+con|oauth_states|oauth_states_pkey|PRIMARY KEY (state)
+con|schema_migrations|schema_migrations_pkey|PRIMARY KEY (name)
+con|user_api_keys|user_api_keys_key_hash_key|UNIQUE (key_hash)
+con|user_api_keys|user_api_keys_pkey|PRIMARY KEY (id)
+con|user_api_keys|user_api_keys_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|user_mfa_challenges|user_mfa_challenges_pkey|PRIMARY KEY (id)
+con|user_mfa_challenges|user_mfa_challenges_token_hash_key|UNIQUE (token_hash)
+con|user_mfa_challenges|user_mfa_challenges_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|user_password_resets|user_password_resets_pkey|PRIMARY KEY (id)
+con|user_password_resets|user_password_resets_token_hash_key|UNIQUE (token_hash)
+con|user_password_resets|user_password_resets_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|user_sessions|user_sessions_pkey|PRIMARY KEY (id)
+con|user_sessions|user_sessions_token_hash_key|UNIQUE (token_hash)
+con|user_sessions|user_sessions_user_id_fkey|FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+con|users|users_mfa_method_check|CHECK ((mfa_method = ANY (ARRAY['totp'::text, 'email'::text])))
+con|users|users_pkey|PRIMARY KEY (id)
+idx|agent_run_steps_pkey|CREATE UNIQUE INDEX agent_run_steps_pkey ON public.agent_run_steps USING btree (id)
+idx|agent_runs_device|CREATE INDEX agent_runs_device ON public.agent_runs USING btree (device_id, started_at DESC)
+idx|agent_runs_pkey|CREATE UNIQUE INDEX agent_runs_pkey ON public.agent_runs USING btree (id)
+idx|app_settings_pkey|CREATE UNIQUE INDEX app_settings_pkey ON public.app_settings USING btree (key)
+idx|device_messages_device|CREATE INDEX device_messages_device ON public.device_messages USING btree (device_id, id)
+idx|device_messages_pkey|CREATE UNIQUE INDEX device_messages_pkey ON public.device_messages USING btree (id)
+idx|devices_pkey|CREATE UNIQUE INDEX devices_pkey ON public.devices USING btree (id)
+idx|devices_user|CREATE INDEX devices_user ON public.devices USING btree (user_id)
+idx|llm_providers_pkey|CREATE UNIQUE INDEX llm_providers_pkey ON public.llm_providers USING btree (id)
+idx|llm_providers_user|CREATE INDEX llm_providers_user ON public.llm_providers USING btree (user_id)
+idx|mcp_servers_pkey|CREATE UNIQUE INDEX mcp_servers_pkey ON public.mcp_servers USING btree (id)
+idx|mcp_servers_user|CREATE INDEX mcp_servers_user ON public.mcp_servers USING btree (user_id)
+idx|mcp_tools_pkey|CREATE UNIQUE INDEX mcp_tools_pkey ON public.mcp_tools USING btree (id)
+idx|mcp_tools_server_id_name_key|CREATE UNIQUE INDEX mcp_tools_server_id_name_key ON public.mcp_tools USING btree (server_id, name)
+idx|native_tool_policies_pkey|CREATE UNIQUE INDEX native_tool_policies_pkey ON public.native_tool_policies USING btree (user_id, name)
+idx|oauth_states_pkey|CREATE UNIQUE INDEX oauth_states_pkey ON public.oauth_states USING btree (state)
+idx|schema_migrations_pkey|CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (name)
+idx|user_api_keys_key_hash_key|CREATE UNIQUE INDEX user_api_keys_key_hash_key ON public.user_api_keys USING btree (key_hash)
+idx|user_api_keys_pkey|CREATE UNIQUE INDEX user_api_keys_pkey ON public.user_api_keys USING btree (id)
+idx|user_api_keys_user|CREATE INDEX user_api_keys_user ON public.user_api_keys USING btree (user_id)
+idx|user_mfa_challenges_pkey|CREATE UNIQUE INDEX user_mfa_challenges_pkey ON public.user_mfa_challenges USING btree (id)
+idx|user_mfa_challenges_token_hash_key|CREATE UNIQUE INDEX user_mfa_challenges_token_hash_key ON public.user_mfa_challenges USING btree (token_hash)
+idx|user_password_resets_email|CREATE INDEX user_password_resets_email ON public.user_password_resets USING btree (email_hash, created_at)
+idx|user_password_resets_pkey|CREATE UNIQUE INDEX user_password_resets_pkey ON public.user_password_resets USING btree (id)
+idx|user_password_resets_token_hash_key|CREATE UNIQUE INDEX user_password_resets_token_hash_key ON public.user_password_resets USING btree (token_hash)
+idx|user_sessions_pkey|CREATE UNIQUE INDEX user_sessions_pkey ON public.user_sessions USING btree (id)
+idx|user_sessions_token_hash_key|CREATE UNIQUE INDEX user_sessions_token_hash_key ON public.user_sessions USING btree (token_hash)
+idx|user_sessions_user|CREATE INDEX user_sessions_user ON public.user_sessions USING btree (user_id)
+idx|users_email_key|CREATE UNIQUE INDEX users_email_key ON public.users USING btree (lower(email))
+idx|users_pkey|CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
+idx|users_verification_token_key|CREATE UNIQUE INDEX users_verification_token_key ON public.users USING btree (email_verification_token) WHERE (email_verification_token IS NOT NULL)

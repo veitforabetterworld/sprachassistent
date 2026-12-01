@@ -1,13 +1,24 @@
 #!/bin/bash
 # Self-hosted SearXNG for web_research as a Docker container on 127.0.0.1:8888 (SEARXNG_URL default).
-# Called by bootstrap.sh and runtime-reload.sh. Idempotent: installs Docker and SEARXNG_SECRET only when
-# missing and recreates the container only when the image or settings.yml changed.
+# Called at every deploy by hook_after_install in deploy/release.conf. Idempotent: installs Docker and
+# SEARXNG_SECRET only when missing and recreates the container only when the image, settings.yml or its place
+# changed.
+#
+#   SEARXNG_ENV_FILE   file with SEARXNG_SECRET (host: STATE_DIR/env; default .env in the repo root)
+#   SEARXNG_CONFIG_DIR settings.yml is copied there and mounted from there, so the container does not depend on a
+#                      release directory that gets cleaned up (host: STATE_DIR/searxng; default: deploy/host/searxng)
 set -euo pipefail
-REPO="${SPRACHASSISTENT_REPO:-/root/sprachassistent}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IMAGE=searxng/searxng:2026.10.27-b5ed73fcb
 NAME=sprachassistent-searxng
 PORT=8888
-SETTINGS="$REPO/deployments/pi/searxng/settings.yml"
+ENV_FILE="${SEARXNG_ENV_FILE:-$REPO/.env}"
+SETTINGS="$REPO/deploy/host/searxng/settings.yml"
+if [ -n "${SEARXNG_CONFIG_DIR:-}" ]; then
+  install -d -m 755 "$SEARXNG_CONFIG_DIR"
+  install -m 644 "$SETTINGS" "$SEARXNG_CONFIG_DIR/settings.yml"
+  SETTINGS="$SEARXNG_CONFIG_DIR/settings.yml"
+fi
 
 log() { echo "[sprachassistent-searxng] $*"; }
 
@@ -17,15 +28,15 @@ if ! command -v docker >/dev/null; then
   systemctl enable --now docker
 fi
 
-if ! grep -q '^SEARXNG_SECRET=.\+' "$REPO/.env" 2>/dev/null; then
+if ! grep -q '^SEARXNG_SECRET=.\+' "$ENV_FILE" 2>/dev/null; then
   umask 077
-  echo "SEARXNG_SECRET=$(openssl rand -hex 32)" >>"$REPO/.env"
+  echo "SEARXNG_SECRET=$(openssl rand -hex 32)" >>"$ENV_FILE"
   umask 022
-  log "SEARXNG_SECRET in .env ergänzt"
+  log "SEARXNG_SECRET in $ENV_FILE ergänzt"
 fi
-SECRET="$(sed -n 's/^SEARXNG_SECRET=//p' "$REPO/.env" | tail -n1)"
+SECRET="$(sed -n 's/^SEARXNG_SECRET=//p' "$ENV_FILE" | tail -n1)"
 
-WANT="$IMAGE $(sha256sum "$SETTINGS" | cut -c1-64)"
+WANT="$IMAGE $(sha256sum "$SETTINGS" | cut -c1-64) $SETTINGS"
 HAVE="$(docker inspect -f '{{index .Config.Labels "sprachassistent.state"}}' "$NAME" 2>/dev/null || true)"
 RUNNING="$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null || echo false)"
 if [ "$WANT" = "$HAVE" ] && [ "$RUNNING" = "true" ]; then

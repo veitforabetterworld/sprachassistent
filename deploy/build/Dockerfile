@@ -1,6 +1,6 @@
 # Cross-compile environment for the Raspberry Pi 5 (aarch64). Debian bookworm on both sides, so the
 # binary only needs the glibc the Pi already has. Used by GitHub Actions and locally:
-#   docker build -t sprachassistent-build deployments/build
+#   docker build -t sprachassistent-build deploy/build
 #   docker run --rm -v "$PWD:/src" sprachassistent-build
 FROM debian:bookworm
 
@@ -24,4 +24,4 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
     CXXFLAGS_aarch64_unknown_linux_gnu="-mcpu=cortex-a76"
 
 WORKDIR /src
-CMD ["bash", "deployments/build/build-pi.sh"]
+CMD ["bash", "deploy/build/build-pi.sh"]

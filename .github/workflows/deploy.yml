@@ -1,82 +1,53 @@
-name: Deploy
+# Produktion auf dem Pi (Instanz sprachassistent, sprachassistent.plenivo.de): in der CI bauen (Web-API, Adminbereich
+# und der Sprachserver per Cross-Compile für aarch64), als Archiv per SSH auf den Pi, dort
+# veit-framework/scripts/deploy/release.sh (atomar, Sicherung, Migration, Health-Check, Rollback).
+# Auf dem Pi: /etc/veit/sprachassistent/instance.env (Vorlage deploy/instances/sprachassistent.env.example), Projektteil
+# in deploy/release.conf. Environment `production` (zeigt auf den Pi): SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, optional
+# SSH_KNOWN_HOSTS.
+name: Deploy (Pi)
 
 on:
   push:
     branches: [deploy]
   workflow_dispatch:
-
-concurrency:
-  group: deploy-pi-sprachassistent
-  cancel-in-progress: false
+    inputs:
+      force:
+        description: 'Denselben Commit neu ausrollen (release.sh --force)'
+        type: boolean
+        default: false
+      dry-run:
+        description: 'Nur prüfen, nichts ändern (release.sh --dry-run)'
+        type: boolean
+        default: false
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
-    environment: production
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Build web API and admin web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build:deps
-          pnpm build
-
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/cargo-registry
-            ~/sherpa-cache
-            target
-          key: pi-v2-${{ hashFiles('Cargo.lock', 'deployments/build/Dockerfile') }}
-          restore-keys: pi-v2-
-
-      - name: Cross-compile for the Raspberry Pi
-        run: |
-          docker build -t sprachassistent-build deployments/build
-          mkdir -p ~/cargo-registry ~/sherpa-cache
-          docker run --rm -v "$PWD:/src" -v ~/cargo-registry:/usr/local/cargo/registry \
-            -v ~/sherpa-cache:/root/.cache sprachassistent-build
-          sudo chown -R "$(id -u):$(id -g)" target bin ~/cargo-registry ~/sherpa-cache
-
-      - name: Deploy via SSH (rsync + runtime reload)
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_KEY" ]; then
-            echo "Secrets SSH_HOST, SSH_USER, SSH_PRIVATE_KEY must be set in the production environment."
-            exit 1
-          fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          TARGET="${DEPLOY_PATH:-/root/sprachassistent}"
-          SSH_OPTS="-i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
-          # Built repo without dependencies; server-only state is excluded, so --delete leaves it alone.
-          rsync -az --delete -e "ssh $SSH_OPTS" \
-            --exclude node_modules \
-            --exclude .git \
-            --exclude .github \
-            --exclude '/target' \
-            --exclude '/firmware/.pio' \
-            --exclude '/.env' \
-            --exclude '/.env.v1.bak' \
-            --exclude '/data' \
-            --exclude '/models' \
-            ./ "${SSH_USER}@${SSH_HOST}:${TARGET}/"
-          ssh $SSH_OPTS "${SSH_USER}@${SSH_HOST}" \
-            "cd ${TARGET} && DEPLOY_COMMIT=${GITHUB_SHA} bash deployments/pi/runtime-reload.sh"
+    uses: veitforabetterworld/veit-framework/.github/workflows/reusable-deploy.yml@development
+    with:
+      instance: sprachassistent
+      environment: production
+      install-command: pnpm install --frozen-lockfile
+      build-command: pnpm build:deps && pnpm build && bash deploy/build/cross-compile.sh
+      # Der Cross-Compile baut ohne Cache von vorn (einige Minuten). Sobald veit-framework feature/phase-e in
+      # development ist, hält reusable-deploy Cargo-Registry, sherpa-onnx-Downloads und target/ zwischen den Läufen:
+      # cache-key: sprachassistent-pi-v3
+      # cache-path: |
+      #   ~/cargo-registry
+      #   ~/sherpa-cache
+      #   target
+      force: ${{ inputs.force || false }}
+      dry-run: ${{ inputs.dry-run || false }}
+      archive-exclude: |
+        ./target
+        ./firmware
+        ./training
+        ./docs
+        ./branding
+        ./models
+        ./apps/web/src
+        ./apps/web/node_modules
+    secrets:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
