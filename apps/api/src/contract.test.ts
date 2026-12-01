@@ -5,7 +5,6 @@ import { after, before, describe, it } from "node:test";
 import bcrypt from "bcryptjs";
 import type { Pool } from "pg";
 import { readFileSync } from "node:fs";
-import { TRANSCRIBE_MAX_BYTES } from "./admin.js";
 import { prepareTestDatabase, startTestServer, type TestServer } from "./test-server.js";
 
 /**
@@ -53,6 +52,12 @@ function fakeVoice(): Promise<{ server: Server; url: string; seen: Array<{ metho
   );
 }
 
+/**
+ * TRANSCRIBE_MAX_BYTES in admin.ts. Not imported: admin.ts loads env.ts, which reads VOICE_URL once, before the
+ * contract test points it at the fake voice server.
+ */
+const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
+
 describe("upload limits", () => {
   it("lets nginx pass 12 MB to /v1/admin/transcribe and keeps 1 MB for the rest of /v1", () => {
     const conf = readFileSync(new URL("../../../deploy/nginx-instance.conf", import.meta.url), "utf8");
@@ -66,7 +71,8 @@ describe("upload limits", () => {
     assert.match(transcribe, /include \/etc\/nginx\/snippets\/sprachassistent-headers\.conf;/);
     assert.match(transcribe, /proxy_pass http:\/\/veit_\{\{INSTANCE_ID\}\}_api;/);
     assert.match(block("location /v1/"), /client_max_body_size 1m;/);
-    assert.equal(TRANSCRIBE_MAX_BYTES, 12 * 1024 * 1024);
+    const admin = readFileSync(new URL("./admin.ts", import.meta.url), "utf8");
+    assert.match(admin, /export const TRANSCRIBE_MAX_BYTES = 12 \* 1024 \* 1024;/);
   });
 });
 
