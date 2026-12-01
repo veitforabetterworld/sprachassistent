@@ -73,8 +73,9 @@ grep -qx './target' "$WORK/exclude.txt" || fail "Ausschlüsse aus deploy.yml nic
 tar -czf "$WORK/release.tar.gz" -C "$ROOT" --exclude-from="$WORK/exclude.txt" .
 rm -f "$ROOT/.deploy-commit"
 ls -lh "$WORK/release.tar.gz"
-tar -tzf "$WORK/release.tar.gz" | grep -q '^\./bin/sprachassistent$' || fail "Sprachserver fehlt im Archiv"
-tar -tzf "$WORK/release.tar.gz" | grep -qE '^\./(target|firmware|apps/web/src)/' && fail "ausgeschlossene Ordner im Archiv"
+tar -tzf "$WORK/release.tar.gz" >"$WORK/archive.txt"
+grep -q '^\./bin/sprachassistent$' "$WORK/archive.txt" || fail "Sprachserver fehlt im Archiv"
+grep -qE '^\./(target|firmware|apps/web/src)/' "$WORK/archive.txt" && fail "ausgeschlossene Ordner im Archiv"
 
 echo "== Altbestand: gleichnamige pm2-Prozesse aus einem anderen Ordner (wie aus /root/sprachassistent)"
 mkdir -p "$WORK/alt"
@@ -133,7 +134,8 @@ cd "$ROOT"
 chmod 644 "$STATE/keys/master.key"
 pm2 restart sprachassistent-ci-voice >/dev/null
 node -e 'setTimeout(()=>{},4000)'
-pm2 logs sprachassistent-ci-voice --lines 30 --nostream 2>&1 | grep -q 'master-key' || fail "Sprachserver startet trotz offener Schlüsseldatei"
+pm2 logs sprachassistent-ci-voice --lines 30 --nostream >"$WORK/voice.log" 2>&1 || true
+grep -q 'master-key' "$WORK/voice.log" || fail "Sprachserver startet trotz offener Schlüsseldatei"
 chmod 600 "$STATE/keys/master.key"
 pm2 restart sprachassistent-ci-voice >/dev/null
 
