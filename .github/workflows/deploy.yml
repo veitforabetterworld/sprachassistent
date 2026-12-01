@@ -28,13 +28,12 @@ jobs:
       environment: production
       install-command: pnpm install --frozen-lockfile
       build-command: pnpm build:deps && pnpm build && bash deploy/build/cross-compile.sh
-      # Der Cross-Compile baut ohne Cache von vorn (einige Minuten). Sobald veit-framework feature/phase-e in
-      # development ist, hält reusable-deploy Cargo-Registry, sherpa-onnx-Downloads und target/ zwischen den Läufen:
-      # cache-key: sprachassistent-pi-v3
-      # cache-path: |
-      #   ~/cargo-registry
-      #   ~/sherpa-cache
-      #   target
+      # reusable-deploy hält Cargo-Registry, sherpa-onnx-Downloads und target/ des Cross-Compiles zwischen den Läufen.
+      cache-key: sprachassistent-pi-v3
+      cache-path: |
+        ~/cargo-registry
+        ~/sherpa-cache
+        target
       force: ${{ inputs.force || false }}
       dry-run: ${{ inputs.dry-run || false }}
       archive-exclude: |
