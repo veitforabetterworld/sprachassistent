@@ -21,7 +21,7 @@ use sprachassistent::authz::Effect;
 use sprachassistent::llm::{ChatMessage, ChatModel, ModelTurn, Provider, TokenStream, ToolCall};
 use sprachassistent::secrets::Secrets;
 use sprachassistent::speech::{SpeechToText, TextToSpeech, Transcription, VoiceBank};
-use sprachassistent::store::{hash_api_key, migration_names, Store};
+use sprachassistent::store::{hash_api_key, migration_journal, Store};
 use sprachassistent::tools::{EmptyTools, ToolExecutor, ToolHints, ToolOffer};
 
 const PEPPER: &str = "test-pepper";
@@ -196,6 +196,10 @@ CREATE TABLE IF NOT EXISTS user_api_keys (
 /// apps/api does at deploy. Each test then only adds rows of its own (a user, a chatbot), so the tests
 /// run side by side without touching the schema. None without TEST_DATABASE_URL.
 static DATABASE: tokio::sync::OnceCell<Option<String>> = tokio::sync::OnceCell::const_new();
+
+fn migrations_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("apps/api/drizzle")
+}
 const TEST_DB: &str = "sa_api_tests";
 
 async fn test_database() -> Option<String> {
@@ -219,13 +223,15 @@ async fn test_database() -> Option<String> {
             let fresh = format!("{host}/{TEST_DB}");
             let pool = PgPool::connect(&fresh).await.unwrap();
             sqlx::raw_sql(ACCOUNT_TABLES).execute(&pool).await.unwrap();
-            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("db/migrations");
-            for name in migration_names(&dir).unwrap() {
-                let sql = std::fs::read_to_string(dir.join(&name)).unwrap();
+            // The drizzle migrations of apps/api, without the runner's ledger (see the test on pending migrations).
+            let dir = migrations_dir();
+            for (tag, _) in migration_journal(&dir).unwrap() {
+                let file = dir.join(format!("{tag}.sql"));
+                let sql = std::fs::read_to_string(file).unwrap();
                 sqlx::raw_sql(&sql)
                     .execute(&pool)
                     .await
-                    .unwrap_or_else(|e| panic!("{name}: {e}"));
+                    .unwrap_or_else(|e| panic!("{tag}: {e}"));
             }
             sqlx::query("INSERT INTO app_settings (key, value) VALUES ('api_key_pepper', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
                 .bind(Secrets::new(CREDENTIALS).encrypt(PEPPER).unwrap())
@@ -1018,22 +1024,31 @@ async fn a_tool_that_changes_something_brings_the_rules_for_changes() {
 #[tokio::test]
 async fn the_server_sees_whether_a_migration_is_missing() {
     let Some(s) = setup().await else { return };
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("db/migrations");
-    // The test database got the files but no ledger, like a database apps/api never migrated.
-    let pending = s.store.pending_migrations(&dir).await.unwrap();
-    assert_eq!(pending, migration_names(&dir).unwrap());
+    let dir = migrations_dir();
+    let journal = migration_journal(&dir).unwrap();
+    let tags: Vec<String> = journal.iter().map(|(tag, _)| tag.clone()).collect();
+    // The test database got the SQL but no ledger, like a database veit-db-migrate never migrated.
+    assert_eq!(s.store.pending_migrations(&dir).await.unwrap(), tags);
+    // The ledger of the runner (@veit/db/migrate), as drizzle-kit keeps it: `when` of the entry as created_at.
     sqlx::raw_sql(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+        "CREATE SCHEMA IF NOT EXISTS drizzle;
+         CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)",
     )
     .execute(&s.pool)
     .await
     .unwrap();
-    for name in migration_names(&dir).unwrap() {
-        sqlx::query("INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING")
-            .bind(name)
-            .execute(&s.pool)
-            .await
-            .unwrap();
-    }
+    let first = journal[0].1;
+    sqlx::query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('test', $1)")
+        .bind(first - 1)
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(s.store.pending_migrations(&dir).await.unwrap(), tags);
+    let last = journal.last().unwrap().1;
+    sqlx::query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('test', $1)")
+        .bind(last)
+        .execute(&s.pool)
+        .await
+        .unwrap();
     assert!(s.store.pending_migrations(&dir).await.unwrap().is_empty());
 }

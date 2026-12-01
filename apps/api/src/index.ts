@@ -1,24 +1,26 @@
+import { listen } from "@veit/node-server";
 import { ensureAccountSecrets } from "./accounts.js";
 import { createApp } from "./app.js";
-import { pool } from "./db.js";
+import { pool } from "./db/client.js";
+import { pendingMigrations } from "./db/migrate.js";
 import { env } from "./env.js";
-import { pendingMigrations } from "./migrate.js";
+import { credentialsKey } from "./secrets.js";
 
-/** Starts the web API (app.ts) once the database is migrated. */
+/** Starts the web API (app.ts) once the database is migrated. Migrating is release.sh's job (MIGRATE_CMD). */
 
 const pending = await pendingMigrations();
 if (pending.length) {
-  throw new Error(`Datenbank nicht migriert (${pending.join(", ")}): pnpm --filter @sprachassistent/api migrate`);
+  throw new Error(`Datenbank nicht migriert (${pending.join(", ")}): pnpm --filter @sprachassistent/api db:migrate`);
 }
+credentialsKey();
 await ensureAccountSecrets();
 
-const server = createApp().listen(env.port, env.host, () => {
-  console.log(`sprachassistent-web hört auf http://${env.host}:${env.port}`);
-});
+const app = await createApp();
+await listen(app, { port: env.port, host: env.host });
+console.log(`sprachassistent-web hört auf http://${env.host}:${env.port}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
-    server.close();
-    void pool.end();
+    void app.close().finally(() => pool.end());
   });
 }

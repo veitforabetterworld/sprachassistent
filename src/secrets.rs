@@ -1,5 +1,7 @@
 //! AES-256-GCM for tokens and provider keys. Same layout as the Node helper in `apps/api/src/secrets.ts`:
-//! `enc1:` plus base64 of `{"iv","tag","d"}`. The key is sha256(`${CREDENTIALS_KEY}|sprachassistent-credentials`).
+//! `enc1:` plus base64 of `{"iv","tag","d"}`. The key is sha256(`${master key}|sprachassistent-credentials`).
+//! The master key is the file STATE_DIR/keys/master.key on the host (or VEIT_MASTER_KEY_FILE; mode 600, folder 700,
+//! like `loadMasterKey` of @veit/secret-box), CREDENTIALS_KEY from the environment without STATE_DIR (locally).
 //! apps/api converted stored plain text once (secretsMigration.ts) and writes only `enc1:`; a value without
 //! the prefix is still read as plain text, which the migration leaves nowhere.
 
@@ -20,9 +22,19 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    pub fn from_env() -> Self {
-        let _ = dotenvy::dotenv();
-        Self::new(std::env::var("CREDENTIALS_KEY").unwrap_or_default())
+    /// The instance's master key (see the module comment). On the host a missing or too open key file is an
+    /// error, so the server does not start without its key.
+    pub fn from_env() -> Result<Self> {
+        let set = |key: &str| std::env::var(key).ok().filter(|v| !v.trim().is_empty());
+        let file = match (set("VEIT_MASTER_KEY_FILE"), set("STATE_DIR")) {
+            (Some(file), _) => Some(std::path::PathBuf::from(file)),
+            (None, Some(dir)) => Some(std::path::Path::new(&dir).join("keys/master.key")),
+            (None, None) => None,
+        };
+        match file {
+            Some(file) => Ok(Self::new(read_master_key(&file)?)),
+            None => Ok(Self::new(set("CREDENTIALS_KEY").unwrap_or_default())),
+        }
     }
 
     pub fn new(material: impl AsRef<str>) -> Self {
@@ -108,6 +120,36 @@ impl Secrets {
     }
 }
 
+/// Reads the key file; refuses a missing or empty file and a file or folder others can read.
+pub fn read_master_key(file: &std::path::Path) -> Result<String> {
+    let Ok(text) = std::fs::read_to_string(file) else {
+        anyhow::bail!("master-key: {} fehlt oder ist nicht lesbar", file.display());
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut checks = vec![(file.to_path_buf(), "Datei", "600")];
+        if let Some(dir) = file.parent() {
+            checks.push((dir.to_path_buf(), "Ordner", "700"));
+        }
+        for (path, what, chmod) in checks {
+            let mode = std::fs::metadata(&path)?.permissions().mode();
+            if mode & 0o077 != 0 {
+                anyhow::bail!(
+                    "master-key: {what} {} hat Rechte {:o}, nur der Besitzer darf (chmod {chmod})",
+                    path.display(),
+                    mode & 0o777
+                );
+            }
+        }
+    }
+    let key = text.trim().to_string();
+    if key.is_empty() {
+        anyhow::bail!("master-key: {} ist leer", file.display());
+    }
+    Ok(key)
+}
+
 #[derive(Deserialize)]
 struct Payload {
     iv: String,
@@ -163,6 +205,29 @@ mod tests {
         assert_eq!(secrets.decrypt(&stored).unwrap(), "gsk_live_123");
         assert_eq!(secrets.decrypt("plain-key").unwrap(), "plain-key");
         assert!(Secrets::new("").decrypt(&stored).is_err());
+    }
+
+    #[test]
+    fn reads_the_master_key_file() {
+        let dir = std::env::temp_dir();
+        let dir = dir.join(format!("sa-key-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("master.key");
+        std::fs::write(&file, "test-material\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(read_master_key(&file).is_err());
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let key = read_master_key(&file).unwrap();
+        assert_eq!(key, "test-material");
+        let stored = Secrets::new("test-material").encrypt("x").unwrap();
+        assert_eq!(Secrets::new(key).decrypt(&stored).unwrap(), "x");
+        assert!(read_master_key(&dir.join("fehlt.key")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

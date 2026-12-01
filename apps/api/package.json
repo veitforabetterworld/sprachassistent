@@ -6,34 +6,36 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "dev": "tsx src/migrate.ts && tsx watch src/index.ts",
-    "migrate": "node dist/migrate.js",
+    "dev": "pnpm db:migrate && tsx watch src/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --import tsx ../../veit-framework/packages/db/src/cli-migrate.ts --env-file-if-exists ../../.env --migrations drizzle --code src/db/migrations.ts --baseline-table public.devices",
+    "db:migrate:dry-run": "node --import tsx ../../veit-framework/packages/db/src/cli-migrate.ts --env-file-if-exists ../../.env --migrations drizzle --code src/db/migrations.ts --baseline-table public.devices --dry-run",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint src",
     "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "@fastify/helmet": "^13.0.2",
     "@veit/api-keys": "workspace:*",
     "@veit/app-settings": "workspace:*",
     "@veit/auth-server": "workspace:*",
     "@veit/db": "workspace:*",
+    "@veit/node-server": "workspace:*",
     "@veit/secret-box": "workspace:*",
-    "express": "^4.21.2",
-    "helmet": "^8.1.0",
-    "nodemailer": "^10.3.1",
-    "pg": "^8.13.1",
+    "drizzle-orm": "^0.45.2",
+    "fastify": "^5.2.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
-    "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
     "bcryptjs": "^3.0.3",
+    "drizzle-kit": "^0.31.4",
     "eslint": "^9.17.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
+    "typescript": "~5.9.3",
     "typescript-eslint": "^8.18.0"
   }
 }

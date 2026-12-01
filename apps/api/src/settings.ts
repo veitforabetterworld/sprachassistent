@@ -1,6 +1,6 @@
 import { createAppSettings } from "@veit/app-settings";
 import { DEFAULT_SMTP_SETTING_KEYS } from "@veit/app-settings/smtp";
-import { pool } from "./db.js";
+import { pool } from "./db/client.js";
 import { credentialsBox } from "./secrets.js";
 
 /** Generated once, used by the servers only and never sent to the browser. The voice server reads the pepper. */

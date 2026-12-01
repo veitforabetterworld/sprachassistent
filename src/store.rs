@@ -1,13 +1,13 @@
 //! Postgres: settings, AI providers, devices with their memory, and the ESP keys of @veit/api-keys.
-//! The schema comes from db/migrations, applied by apps/api (`migrate`) at deploy; this server only
-//! checks that none is missing. Account tables belong to apps/api.
+//! The schema comes from apps/api/drizzle, applied by veit-db-migrate at deploy (deploy/release.conf); this server
+//! only checks that none is missing (`pending_migrations`). Account tables belong to apps/api.
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::postgres::PgPoolOptions;
@@ -78,23 +78,26 @@ impl Store {
         &self.pool
     }
 
-    /// The files in `dir` (db/migrations) that schema_migrations does not list yet.
+    /// The migrations of `dir` (apps/api/drizzle, its meta/_journal.json) the database has not applied yet. Like
+    /// the runner (veit-db-migrate, @veit/db/migrate): drizzle.__drizzle_migrations records `when` of each entry as
+    /// created_at, and every entry newer than the last recorded one is pending.
     pub async fn pending_migrations(&self, dir: &Path) -> Result<Vec<String>> {
-        let applied: Vec<(String,)> = match sqlx::query_as("SELECT name FROM schema_migrations")
-            .fetch_all(&self.pool)
-            .await
-        {
-            Ok(rows) => rows,
-            // No table yet: nothing has been migrated.
-            Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42P01") => Vec::new(),
+        let result = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT max(created_at)::bigint FROM drizzle.__drizzle_migrations",
+        )
+        .fetch_one(&self.pool)
+        .await;
+        let last = match result {
+            Ok(last) => last,
+            // No ledger yet: nothing has been migrated.
+            Err(sqlx::Error::Database(e)) if no_ledger(e.code().as_deref()) => None,
             Err(e) => return Err(e.into()),
         };
-        let mut pending: Vec<String> = migration_names(dir)?
+        Ok(migration_journal(dir)?
             .into_iter()
-            .filter(|name| !applied.iter().any(|(done,)| done == name))
-            .collect();
-        pending.sort();
-        Ok(pending)
+            .filter(|(_, when)| last.is_none_or(|last| *when > last))
+            .map(|(tag, _)| tag)
+            .collect())
     }
 
     pub async fn ping(&self) -> bool {
@@ -563,19 +566,30 @@ pub struct ToolRow {
     pub server_id: Uuid,
 }
 
-/// `hashApiKey` of @veit/api-keys: sha256 of `${pepper}:${key}` as hex.
-/// db/migrations/NNNN_name.sql in the order they run.
-pub fn migration_names(dir: &Path) -> Result<Vec<String>> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)?
-        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter(|name| {
-            name.ends_with(".sql") && name.as_bytes().first().is_some_and(u8::is_ascii_digit)
-        })
-        .collect();
-    names.sort();
-    Ok(names)
+/// Missing table (42P01) or schema (3F000) of the runner's ledger.
+fn no_ledger(code: Option<&str>) -> bool {
+    matches!(code, Some("42P01") | Some("3F000"))
 }
 
+/// Tag and `when` of each entry of `dir/meta/_journal.json` (drizzle-kit), in the order they run. The SQL of an
+/// entry is `dir/<tag>.sql`.
+pub fn migration_journal(dir: &Path) -> Result<Vec<(String, i64)>> {
+    #[derive(Deserialize)]
+    struct Journal {
+        entries: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        tag: String,
+        when: i64,
+    }
+    let text = std::fs::read_to_string(dir.join("meta").join("_journal.json"))?;
+    let journal: Journal = serde_json::from_str(&text)?;
+    let entries = journal.entries.into_iter();
+    Ok(entries.map(|e| (e.tag, e.when)).collect())
+}
+
+/// `hashApiKey` of @veit/api-keys: sha256 of `${pepper}:${key}` as hex.
 pub fn hash_api_key(key: &str, pepper: &str) -> String {
     let digest = Sha256::digest(format!("{pepper}:{key}").as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()

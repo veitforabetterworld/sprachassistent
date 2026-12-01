@@ -16,7 +16,7 @@ use sprachassistent::tools::LiveTools;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let _ = dotenvy::dotenv();
+    sprachassistent::config::load_env_files()?;
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
@@ -26,12 +26,12 @@ async fn main() -> Result<()> {
         .await
         .context("Datenbank nicht erreichbar (DATABASE_URL)")?;
     let pending = store
-        .pending_migrations(std::path::Path::new("db/migrations"))
+        .pending_migrations(std::path::Path::new("apps/api/drizzle"))
         .await
-        .context("Migrationen nicht lesbar (db/migrations)")?;
+        .context("Migrationen nicht lesbar (apps/api/drizzle)")?;
     if !pending.is_empty() {
         anyhow::bail!(
-            "Datenbank nicht migriert ({}): pnpm --filter @sprachassistent/api migrate",
+            "Datenbank nicht migriert ({}): pnpm --filter @sprachassistent/api db:migrate",
             pending.join(", ")
         );
     }
@@ -57,7 +57,7 @@ async fn main() -> Result<()> {
         });
     }
 
-    let secrets = Secrets::from_env();
+    let secrets = Secrets::from_env().context("Hauptschluessel")?;
     let browser = Browser::start(Some(&config.browser_bin), &config.browser_user)
         .await
         .map(Arc::new);

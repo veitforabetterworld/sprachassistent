@@ -1,4 +1,3 @@
-import type { AddressInfo } from "node:net";
 import type { Pool } from "pg";
 
 /**
@@ -8,21 +7,17 @@ import type { Pool } from "pg";
 export type TestServer = { base: string; close(): Promise<void> };
 
 export async function prepareTestDatabase(): Promise<Pool> {
-  const { migrate } = await import("./migrate.js");
+  const { migrate } = await import("./db/migrate.js");
   await migrate();
   const { ensureAccountSecrets } = await import("./accounts.js");
   await ensureAccountSecrets();
-  const { pool } = await import("./db.js");
+  const { pool } = await import("./db/client.js");
   return pool;
 }
 
 export async function startTestServer(): Promise<TestServer> {
   const { createApp } = await import("./app.js");
-  const server = createApp().listen(0, "127.0.0.1");
-  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
-  const { port } = server.address() as AddressInfo;
-  return {
-    base: `http://127.0.0.1:${port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
+  const app = await createApp();
+  const address = await app.listen({ port: 0, host: "127.0.0.1" });
+  return { base: address, close: () => app.close() };
 }

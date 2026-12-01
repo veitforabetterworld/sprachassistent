@@ -1,3 +1,5 @@
 * text=auto
 *.sh text eol=lf
 Dockerfile text eol=lf
+# Migrationen: der Runner bildet den Hash über die Datei, also überall dieselben Zeilenenden
+apps/api/drizzle/** text eol=lf

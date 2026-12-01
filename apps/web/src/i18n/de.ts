@@ -294,7 +294,7 @@ export const de = {
   errProviderNotFound: "Dieses KI-Modell gibt es nicht mehr.",
   errRunNotFound: "Dieser Lauf ist nicht mehr gespeichert.",
   errToolNotFound: "Dieses Werkzeug gibt es nicht mehr.",
-  errSecretsKeyMissing: "Gespeicherte Schlüssel lassen sich nicht öffnen: CREDENTIALS_KEY fehlt auf dem Server.",
+  errSecretsKeyMissing: "Gespeicherte Schlüssel lassen sich nicht öffnen: der Hauptschlüssel des Servers fehlt oder passt nicht.",
   errSettingsInvalid: "Die Einstellungen ließen sich nicht lesen. Bitte die Seite neu laden.",
   errSettingsUnknownKey: "Diese Einstellung gibt es nicht.",
   errSettingsValueInvalid: "Dieser Wert ist ungültig.",
