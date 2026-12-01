@@ -130,14 +130,17 @@ STATE_DIR="$STATE" node --env-file="$INST" --input-type=module -e '
   if (!raw.rows[0].value.startsWith("enc1:")) { console.error("nicht verschlüsselt"); process.exit(1); }
   await pool.end();' || fail "Schlüssel aus der Datei (Web-API)"
 cd "$ROOT"
-# Der Sprachserver bricht ohne lesbaren Schlüssel ab (src/secrets.rs): eine zu offene Datei hält ihn vom Start ab.
+# Der Sprachserver bricht ohne lesbaren Schlüssel ab (src/secrets.rs): mit zu offener Datei startet er nicht, mit der
+# richtigen schon (direkt aus dem Release, auf einem eigenen Port, wie pm2 ihn startet).
+voice_once() {
+  (cd "$STATE/current" && env -i PATH="$PATH" STATE_DIR="$STATE" VEIT_INSTANCE_FILE="$INST" HOST=127.0.0.1 PORT=3129     timeout 8 bin/sprachassistent) >"$WORK/voice.log" 2>&1
+}
 chmod 644 "$STATE/keys/master.key"
-pm2 restart sprachassistent-ci-voice >/dev/null
-node -e 'setTimeout(()=>{},4000)'
-pm2 logs sprachassistent-ci-voice --lines 30 --nostream >"$WORK/voice.log" 2>&1 || true
-grep -q 'master-key' "$WORK/voice.log" || fail "Sprachserver startet trotz offener Schlüsseldatei"
+if voice_once; then fail "Sprachserver startet trotz offener Schlüsseldatei"; fi
+grep -q 'master-key' "$WORK/voice.log" || { cat "$WORK/voice.log"; fail "keine Meldung zur Schlüsseldatei"; }
 chmod 600 "$STATE/keys/master.key"
-pm2 restart sprachassistent-ci-voice >/dev/null
+voice_once || [ $? = 124 ] || { cat "$WORK/voice.log"; fail "Sprachserver startet mit der Schlüsseldatei nicht"; }
+grep -q 'hoert auf http://127.0.0.1:3129' "$WORK/voice.log" || { cat "$WORK/voice.log"; fail "Sprachserver lauscht nicht"; }
 
 echo "== INSTALL_FILTER (@sprachassistent/api...): nur Laufzeit-Pakete"
 R="$STATE/current"
