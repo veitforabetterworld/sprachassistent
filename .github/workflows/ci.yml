@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [development]
+    branches: [development, deploy, 'feature/**']
   pull_request:
+
+# Auf development und deploy muss veit-framework auf origin/development zeigen. Sonst gilt der Branch aus .gitmodules
+# (Ausnahme feature/* für gekoppelte Framework-Änderungen, scripts/check-submodule-pins.mjs).
+env:
+  VEIT_FRAMEWORK_PIN_BRANCH: ${{ github.event_name == 'push' && (github.ref_name == 'development' || github.ref_name == 'deploy') && 'development' || '' }}
 
 jobs:
   rust:
@@ -19,7 +24,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
-      # The API tests create their own database next to it (sa_api_tests) and migrate it once per run.
+      # The API tests create their own database next to it (sa_api_tests) and apply apps/api/drizzle once per run.
       TEST_DATABASE_URL: postgres://test@localhost:5432/test
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +39,15 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sprachassistent
+          POSTGRES_PASSWORD: sprachassistent
+          POSTGRES_DB: sprachassistent
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U sprachassistent" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,20 +57,102 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Toolchain (pnpm 10, Node 22, Vite 8, TypeScript 5.9)
+        run: pnpm check:toolchain
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:deps
       - name: Typecheck (incl. no-custom-css, i18n, error codes, page size)
         run: pnpm typecheck
       - name: Lint
         run: pnpm lint
-      - run: pnpm build
-      - name: Submodule pins
+      - name: API-Vertragstest gegen Postgres
+        env:
+          DATABASE_URL: postgres://sprachassistent:sprachassistent@localhost:5432/sprachassistent
+        run: pnpm test
+      - name: Build (mit react-singleton)
+        run: pnpm build
+      - name: drizzle-Schema und Migrationen stimmen überein
+        run: |
+          pnpm --filter @sprachassistent/api db:generate
+          git status --porcelain apps/api/drizzle
+          test -z "$(git status --porcelain apps/api/drizzle)"
+      - name: Submodul-Pin
         run: pnpm check:submodules
       - name: Secrets
         run: pnpm check:secrets
       - name: Audit
         run: pnpm check:audit
 
+  # Migrationen mit veit-db-migrate: bestehende Datenbank im Stand von db/migrations (0001, 0002, data_0001_secret_box)
+  # bekommt die Baseline nur verbucht, frische Datenbank wird angelegt, beide Schemas sind gleich und gleich dem
+  # Katalog der Produktion (scripts/ci/pi-schema.txt). scripts/ci/test-migrations.sh
+  migrate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:deps
+      - run: pnpm --filter @sprachassistent/api build
+      - name: Migrationen (bestehend, frisch, Vergleich)
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:5432
+        run: bash scripts/ci/test-migrations.sh 3e33515   # letzter Stand mit db/migrations und apps/api/src/migrate.ts
+
+  # Echter Durchlauf von release.sh mit deploy/release.conf (Archiv, pnpm install --prod, Sicherung, Migration, pm2 mit
+  # Sprachserver und Web-API, Altbestand gleichen Namens, Health, Bindung 127.0.0.1, Schlüssel-Datei, WEB_ROOT,
+  # Rollback). Der Sprachserver für x86_64 ohne Feature speech. PostgreSQL 16 passt zu pg_dump auf dem Runner.
+  release:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sa_release_ci
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres -d sa_release_ci" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Sprachserver (x86_64, ohne speech)
+        run: |
+          cargo build --release --locked --no-default-features
+          mkdir -p bin && cp target/release/sprachassistent bin/
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:deps && pnpm build
+      - run: npm install -g pm2
+      - name: release.sh mit sprachassistent
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/sa_release_ci
+        run: bash scripts/ci/test-release.sh
+
+  # Der Sprachserver für den Pi 5 (aarch64), wie ihn der Deploy baut (deploy/build/cross-compile.sh).
   build-pi:
     runs-on: ubuntu-latest
     needs: rust
@@ -68,15 +164,14 @@ jobs:
             ~/cargo-registry
             ~/sherpa-cache
             target
-          key: pi-v2-${{ hashFiles('Cargo.lock', 'deployments/build/Dockerfile') }}
-          restore-keys: pi-v2-
+          key: pi-v3-${{ hashFiles('Cargo.lock', 'deploy/build/Dockerfile') }}
+          restore-keys: pi-v3-
       - name: Cross-compile for the Raspberry Pi
+        run: bash deploy/build/cross-compile.sh
+      - name: Artefakte wie in deploy/release.conf
         run: |
-          docker build -t sprachassistent-build deployments/build
-          mkdir -p ~/cargo-registry ~/sherpa-cache
-          docker run --rm -v "$PWD:/src" -v ~/cargo-registry:/usr/local/cargo/registry \
-            -v ~/sherpa-cache:/root/.cache sprachassistent-build
-          sudo chown -R "$(id -u):$(id -g)" target bin ~/cargo-registry ~/sherpa-cache
+          for f in bin/sprachassistent bin/lib/libsherpa-onnx-c-api.so bin/lib/libonnxruntime.so; do test -s "$f"; done
+          file bin/sprachassistent | grep -q 'ARM aarch64'
       - uses: actions/upload-artifact@v4
         with:
           name: sprachassistent-aarch64

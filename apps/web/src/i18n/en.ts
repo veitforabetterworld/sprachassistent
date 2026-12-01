@@ -296,7 +296,7 @@ export const en: Record<MessageKey, string> = {
   errProviderNotFound: "This AI model no longer exists.",
   errRunNotFound: "This run is no longer stored.",
   errToolNotFound: "This tool no longer exists.",
-  errSecretsKeyMissing: "Stored keys cannot be opened: CREDENTIALS_KEY is missing on the server.",
+  errSecretsKeyMissing: "Stored keys cannot be opened: the server's master key is missing or does not match.",
   errSettingsInvalid: "The settings could not be read. Please reload the page.",
   errSettingsUnknownKey: "This setting does not exist.",
   errSettingsValueInvalid: "This value is invalid.",

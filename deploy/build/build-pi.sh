@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds bin/sprachassistent and bin/lib/*.so for the Raspberry Pi 5. Runs inside
-# deployments/build/Dockerfile.
+# deploy/build/Dockerfile (in CI: deploy/build/cross-compile.sh).
 set -euo pipefail
 TARGET=aarch64-unknown-linux-gnu
 OUT="target/$TARGET/release"

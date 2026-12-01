@@ -1,14 +1,12 @@
-import type { Request } from "express";
+import type { FastifyRequest } from "fastify";
 import { AuthService, authFail, isAuthError, type AuthMailer, type RequestInfo, type UserId } from "@veit/auth-server";
-import { createExpressAuth, getAuthUser } from "@veit/auth-server/express";
 import { createPgAuthStore } from "@veit/auth-server/pg";
 import { createSmtpMailer, createSmtpSender, germanMailTexts } from "@veit/auth-server/smtp";
 import { smtpSettingsFromAppSettings } from "@veit/app-settings/smtp";
 import { createSecretBox } from "@veit/secret-box";
 import { ApiKeyError, ApiKeyService, type ApiKeyInput } from "@veit/api-keys";
-import { createExpressApiKeys } from "@veit/api-keys/express";
 import { createPgApiKeyStore } from "@veit/api-keys/pg";
-import { pool } from "./db.js";
+import { pool } from "./db/client.js";
 import { HttpError } from "./http.js";
 import { MFA_TOTP_CONTEXT } from "./secrets.js";
 import { appSettings } from "./settings.js";
@@ -107,13 +105,11 @@ export const authService = new AuthService({
   },
 });
 
-export const auth = createExpressAuth({
-  service: authService,
-  cookieName: "spa_session",
-  extendUser: async (user) => ({
-    is_admin: await isAdmin(user.id),
-    verification_required: await verificationRequired(),
-  }),
+/** For registerFastifyAuth (app.ts): session cookie and the fields of GET /me and the login answers. */
+export const AUTH_COOKIE = "spa_session";
+export const extendUser = async (user: { id: UserId }) => ({
+  is_admin: await isAdmin(user.id),
+  verification_required: await verificationRequired(),
 });
 
 export type AccountRow = {
@@ -158,19 +154,19 @@ export async function removeAccount(actorId: UserId, targetId: string): Promise<
   }
 }
 
-function requestInfo(req: Request): RequestInfo {
-  const forwarded = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
-  const proto = req.secure || forwarded === "https" ? "https" : "http";
-  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost").split(",")[0].trim();
-  return {
-    ip: req.ip ?? null,
-    userAgent: req.get("user-agent") ?? null,
-    origin: `${proto}://${host}`,
-    deviceName: null,
-  };
+function firstHeader(req: FastifyRequest, name: string): string {
+  const value = req.headers[name];
+  return String(Array.isArray(value) ? value[0] : (value ?? "")).split(",")[0].trim();
 }
 
-export async function sendResetLink(targetId: string, req: Request): Promise<void> {
+/** Like @veit/auth-server: origin of the web app from X-Forwarded-Proto/-Host (nginx), for the link in the mail. */
+function requestInfo(req: FastifyRequest): RequestInfo {
+  const proto = req.protocol === "https" || firstHeader(req, "x-forwarded-proto") === "https" ? "https" : "http";
+  const host = firstHeader(req, "x-forwarded-host") || firstHeader(req, "host") || "localhost";
+  return { ip: req.ip ?? null, userAgent: firstHeader(req, "user-agent") || null, origin: `${proto}://${host}`, deviceName: null };
+}
+
+export async function sendResetLink(targetId: string, req: FastifyRequest): Promise<void> {
   const row = await pool.query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [targetId]);
   if (!row.rows[0]) throw new HttpError(404, "auth.user_not_found");
   try {
@@ -226,15 +222,3 @@ export const apiKeyService = new ChatbotApiKeyService({
     return resources.filter((resource) => !ids.has(resource));
   },
 });
-
-export const apiKeys = createExpressApiKeys({
-  service: apiKeyService,
-  userId: (req) => getAuthUser(req)?.id ?? null,
-});
-
-export async function adminDecision(req: Request) {
-  const user = getAuthUser(req);
-  if (!user) return { ok: false as const, status: 401, error: "auth.unauthenticated" };
-  if (!(await isAdmin(user.id))) return { ok: false as const, status: 403, error: "admin.required" };
-  return { ok: true as const };
-}

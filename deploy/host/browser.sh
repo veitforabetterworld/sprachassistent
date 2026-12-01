@@ -1,6 +1,6 @@
 #!/bin/bash
 # Headless Chromium for web_research follow on pages that build their content with JavaScript.
-# Called by bootstrap.sh and runtime-reload.sh. Idempotent: installs Chromium and the account it runs
+# Called at every deploy by hook_after_install in deploy/release.conf. Idempotent: installs Chromium and the account it runs
 # as only when missing. The voice server starts it with setpriv as that account, never as root,
 # and routes all of its traffic through a proxy that only lets https to public hosts through.
 set -euo pipefail

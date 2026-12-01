@@ -7,14 +7,16 @@
     "preinstall": "node veit-framework/scripts/only-pnpm.cjs",
     "prepare": "node veit-framework/scripts/install-git-hooks.mjs",
     "build": "pnpm -r --filter @sprachassistent/api --filter @sprachassistent/web run build",
-    "build:deps": "pnpm --filter @veit/secret-box --filter @veit/app-settings --filter @veit/db --filter @veit/auth-server --filter @veit/api-keys --filter @veit/password-policy --filter @veit/intl run build",
+    "build:deps": "pnpm --filter @veit/secret-box --filter @veit/app-settings --filter @veit/db --filter @veit/node-server --filter @veit/auth-server --filter @veit/api-keys --filter @veit/password-policy --filter @veit/intl run build",
     "typecheck": "node scripts/check-error-codes.mjs && pnpm -r --filter @sprachassistent/api --filter @sprachassistent/web run typecheck",
+    "test": "pnpm --filter @sprachassistent/api test",
     "dev:api": "pnpm --filter @sprachassistent/api dev",
     "dev:web": "pnpm --filter @sprachassistent/web dev",
     "lint": "pnpm -r --filter @sprachassistent/api --filter @sprachassistent/web run lint",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "check:submodules": "node veit-framework/scripts/check-submodule-pins.mjs --submodule veit-framework --branch development",
-    "check:audit": "node veit-framework/scripts/check-audit.mjs --allowlist scripts/audit-reviewed.json"
+    "check:submodules": "node scripts/check-submodule-pins.mjs",
+    "check:audit": "node veit-framework/scripts/check-audit.mjs --allowlist scripts/audit-reviewed.json",
+    "check:toolchain": "node veit-framework/scripts/check-toolchain.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -30,8 +32,9 @@
       "@types/react": "^19.0.2",
       "@types/react-dom": "^19.0.2",
       "react-router-dom@<7.18.0": "^7.18.0",
-      "minimatch@>=7 <11.0.1": "^11.0.1",
-      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.2"
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.2",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.0",
+      "minimatch@>=7 <11.0.8": "^11.0.8"
     }
   },
   "devDependencies": {

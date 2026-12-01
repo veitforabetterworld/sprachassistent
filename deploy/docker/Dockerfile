@@ -26,11 +26,11 @@ RUN apt-get update -qq \
  && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sprachassistent-browser
 WORKDIR /app
 COPY --from=voice-build /out/ ./
-COPY deployments/pi/download-models.sh deployments/pi/download-models.sh
-COPY db/migrations db/migrations
+COPY deploy/host/download-models.sh deploy/host/download-models.sh
+COPY apps/api/drizzle apps/api/drizzle
 ENV LD_LIBRARY_PATH=/app/lib API_HOST=0.0.0.0
 # Die Sprachmodelle (~400 MB) landen beim ersten Start im Volume /app/models
-CMD ["sh", "-c", "bash deployments/pi/download-models.sh && exec ./sprachassistent"]
+CMD ["sh", "-c", "bash deploy/host/download-models.sh && exec ./sprachassistent"]
 
 # ---------- Web-API und Adminbereich ----------
 FROM node:22-bookworm-slim AS web-build
@@ -41,9 +41,9 @@ RUN pnpm install --frozen-lockfile && pnpm build:deps && pnpm build
 
 FROM web-build AS web
 ENV NODE_ENV=production WEB_API_HOST=0.0.0.0
-CMD ["sh", "-c", "node apps/api/dist/migrate.js && exec node apps/api/dist/index.js"]
+CMD ["sh", "-c", "node veit-framework/packages/db/dist/cli-migrate.js --migrations apps/api/drizzle --code apps/api/dist/db/migrations.js --baseline-table public.devices && exec node apps/api/dist/index.js"]
 
 # ---------- Reverse Proxy mit dem Adminbereich ----------
 FROM caddy:2-alpine AS proxy
-COPY deployments/docker/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/docker/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web-build /app/apps/web/dist /srv

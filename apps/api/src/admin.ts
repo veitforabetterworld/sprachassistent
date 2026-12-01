@@ -1,7 +1,7 @@
-import express, { Router, type Request } from "express";
+import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
-import { createAppSettingsRouter } from "@veit/app-settings/express";
-import { getAuthUser } from "@veit/auth-server/express";
+import { registerFastifyAppSettings } from "@veit/app-settings/fastify";
+import { getAuthUser } from "@veit/auth-server/fastify";
 import {
   approveAccount,
   isAdmin,
@@ -12,9 +12,9 @@ import {
   setVerificationRequired,
   verificationRequired,
 } from "./accounts.js";
-import { pool } from "./db.js";
-import { handle, HttpError, parse, sendError, toVoice, toVoiceBuffer } from "./http.js";
-import { registerMcp } from "./mcp.js";
+import { pool } from "./db/client.js";
+import { field, HttpError, parse, toVoice, toVoiceBuffer } from "./http.js";
+import { registerMcpRoutes } from "./mcp.js";
 import { credentialsBox, openSecret } from "./secrets.js";
 import { ADMIN_SETTING_KEYS, appSettings } from "./settings.js";
 
@@ -22,21 +22,21 @@ import { ADMIN_SETTING_KEYS, appSettings } from "./settings.js";
 
 const uuid = z.string().uuid();
 
-async function ownerId(req: Request): Promise<string | number> {
+async function ownerId(req: FastifyRequest): Promise<string | number> {
   const user = getAuthUser(req);
   if (!user) throw new HttpError(401, "auth.unauthenticated");
   return user.id;
 }
 
 /** 404 for a device that belongs to someone else, so one user cannot read another's memory. */
-async function ownedDevice(req: Request, id: string): Promise<string> {
+async function ownedDevice(req: FastifyRequest, id: string): Promise<string> {
   const row = await pool.query(`SELECT 1 FROM devices WHERE id = $1 AND user_id = $2`, [id, await ownerId(req)]);
   if (!row.rows[0]) throw new HttpError(404, "device.not_found");
   return id;
 }
 
 /** 404 for a provider that belongs to someone else. Null stays null (the device then uses its owner's list). */
-async function ownedProvider(req: Request, id: string | null): Promise<string | null> {
+async function ownedProvider(req: FastifyRequest, id: string | null): Promise<string | null> {
   if (!id) return null;
   const row = await pool.query(`SELECT 1 FROM llm_providers WHERE id = $1 AND user_id = $2`, [id, await ownerId(req)]);
   if (!row.rows[0]) throw new HttpError(404, "provider.not_found");
@@ -95,362 +95,280 @@ function publicProvider(row: { api_key: string; id: string; name: string; base_u
   };
 }
 
-export function adminRouter(): Router {
-  const router = Router();
+/** Signed-in users only: 401 { code: auth.unauthenticated }. */
+export const requireUser: preHandlerAsyncHookHandler = async (req, reply) => {
+  if (!getAuthUser(req)) return reply.status(401).send({ code: "auth.unauthenticated" });
+};
 
-  router.use((req, res, next) => {
-    const user = getAuthUser(req);
-    if (!user) {
-      res.status(401).json({ code: "auth.unauthenticated" });
-      return;
-    }
-    const adminOnly = req.path.startsWith("/settings") || req.path.startsWith("/users");
-    if (!adminOnly) {
-      next();
-      return;
-    }
-    isAdmin(user.id)
-      .then((ok) => (ok ? next() : res.status(403).json({ code: "admin.required" })))
-      .catch(next);
-  });
+/** Signed-in admins only: 401 { code: auth.unauthenticated }, 403 { code: admin.required }. */
+export const requireAdmin: preHandlerAsyncHookHandler = async (req, reply) => {
+  const user = getAuthUser(req);
+  if (!user) return reply.status(401).send({ code: "auth.unauthenticated" });
+  if (!(await isAdmin(user.id))) return reply.status(403).send({ code: "admin.required" });
+};
 
-  router.get("/status", handle((_req, res) => toVoice(res, "/v1/health")));
-  router.get("/voices", handle((_req, res) => toVoice(res, "/internal/voices")));
+type Params = Record<string, string | undefined>;
+const param = (req: FastifyRequest, name: string) => (req.params as Params)[name];
+
+/** The admin area under {prefix}/admin. */
+export function registerAdminRoutes(app: FastifyInstance, prefix: string): void {
+  const base = `${prefix}/admin`;
+  const signedIn = { preHandler: requireUser };
+  const admin = { preHandler: requireAdmin };
+
+  app.get(`${base}/status`, signedIn, (_req, reply) => toVoice(reply, "/v1/health"));
+  app.get(`${base}/voices`, signedIn, (_req, reply) => toVoice(reply, "/internal/voices"));
 
   const userIdParam = z.string().regex(/^\d+$/);
+  const userIdOf = (req: FastifyRequest) => parse(userIdParam, param(req, "id"));
 
-  router.get(
-    "/users",
-    handle(async (_req, res) => {
-      res.json({ users: await listAccounts(), verification_required: await verificationRequired() });
-    }),
-  );
-  router.put(
-    "/users/verification",
-    handle(async (req, res) => {
-      const body = parse(z.object({ enabled: z.boolean() }), req.body);
-      await setVerificationRequired(body.enabled);
-      res.json({ verification_required: await verificationRequired() });
-    }),
-  );
-  router.post(
-    "/users/:id/approve",
-    handle(async (req, res) => {
-      res.json(await approveAccount(parse(userIdParam, req.params.id)));
-    }),
-  );
-  router.post(
-    "/users/:id/password-reset",
-    handle(async (req, res) => {
-      await sendResetLink(parse(userIdParam, req.params.id), req);
-      res.json({ ok: true });
-    }),
-  );
-  router.delete(
-    "/users/:id",
-    handle(async (req, res) => {
-      const actor = getAuthUser(req);
-      if (!actor) throw new HttpError(401, "auth.unauthenticated");
-      await removeAccount(actor.id, parse(userIdParam, req.params.id));
-      res.status(204).end();
-    }),
-  );
+  app.get(`${base}/users`, admin, async () => ({
+    users: await listAccounts(),
+    verification_required: await verificationRequired(),
+  }));
+  app.put(`${base}/users/verification`, admin, async (req) => {
+    const body = parse(z.object({ enabled: z.boolean() }), req.body);
+    await setVerificationRequired(body.enabled);
+    return { verification_required: await verificationRequired() };
+  });
+  app.post(`${base}/users/:id/approve`, admin, async (req) => approveAccount(userIdOf(req)));
+  app.post(`${base}/users/:id/password-reset`, admin, async (req) => {
+    await sendResetLink(userIdOf(req), req);
+    return { ok: true };
+  });
+  app.delete(`${base}/users/:id`, admin, async (req, reply) => {
+    const actor = getAuthUser(req);
+    if (!actor) throw new HttpError(401, "auth.unauthenticated");
+    await removeAccount(actor.id, userIdOf(req));
+    return reply.status(204).send();
+  });
 
   // Test mail with the saved SMTP settings to the signed-in admin (button in the e-mail group).
-  router.post(
-    "/settings/test-mail",
-    handle(async (req, res) => {
-      const actor = getAuthUser(req);
-      if (!actor) throw new HttpError(401, "auth.unauthenticated");
-      await sendSmtpTestMail(actor.email);
-      res.json({ ok: true });
-    }),
-  );
+  app.post(`${base}/settings/test-mail`, admin, async (req) => {
+    const actor = getAuthUser(req);
+    if (!actor) throw new HttpError(401, "auth.unauthenticated");
+    await sendSmtpTestMail(actor.email);
+    return { ok: true };
+  });
 
   // GET/PUT /settings and GET /settings/:key/secret (masked list, reveal of a stored password, null deletes a secret).
-  router.use(
-    "/settings",
-    createAppSettingsRouter({
-      settings: appSettings,
-      keys: ADMIN_SETTING_KEYS,
-      // The admin check at the top of this router has run already.
-      guard: (_req, _res, next) => next(),
-    }),
-  );
+  registerFastifyAppSettings(app, {
+    settings: appSettings,
+    keys: ADMIN_SETTING_KEYS,
+    prefix: `${base}/settings`,
+    guard: requireAdmin,
+  });
 
   // ---------------------------------------------------------------- AI providers
 
-  router.get(
-    "/providers",
-    handle(async (req, res) => {
-      const rows = await pool.query(
-        `SELECT id, name, base_url, model, enabled, priority, nudge_tools, api_key
-         FROM llm_providers WHERE user_id = $1 ORDER BY priority, name`,
-        [await ownerId(req)],
-      );
-      res.json({ providers: rows.rows.map(publicProvider) });
-    }),
-  );
-  router.post(
-    "/providers",
-    handle(async (req, res) => {
-      const p = parse(providerSchema, req.body);
-      const row = await pool.query(
-        `INSERT INTO llm_providers (user_id, name, base_url, api_key, model, enabled, priority, nudge_tools)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, name, base_url, model, enabled, priority, nudge_tools, api_key`,
-        [await ownerId(req), p.name, p.base_url, credentialsBox.encrypt(p.api_key), p.model, p.enabled, p.priority, p.nudge_tools],
-      );
-      res.status(201).json(publicProvider(row.rows[0]));
-    }),
-  );
-  router.put(
-    "/providers/:id",
-    handle(async (req, res) => {
-      const id = await ownedProvider(req, parse(uuid, req.params.id));
-      const p = parse(providerSchema, req.body);
-      const row = await pool.query(
-        `UPDATE llm_providers SET name = $2, base_url = $3,
-           api_key = CASE WHEN $4 = '' THEN api_key ELSE $4 END,
-           model = $5, enabled = $6, priority = $7, nudge_tools = $8
-         WHERE id = $1 AND user_id = $9
-         RETURNING id, name, base_url, model, enabled, priority, nudge_tools, api_key`,
-        [id, p.name, p.base_url, credentialsBox.encrypt(p.api_key), p.model, p.enabled, p.priority, p.nudge_tools, await ownerId(req)],
-      );
-      if (!row.rows[0]) throw new HttpError(404, "provider.not_found");
-      res.json(publicProvider(row.rows[0]));
-    }),
-  );
-  router.delete(
-    "/providers/:id",
-    handle(async (req, res) => {
-      const result = await pool.query(`DELETE FROM llm_providers WHERE id = $1 AND user_id = $2`, [
-        await ownedProvider(req, parse(uuid, req.params.id)),
-        await ownerId(req),
-      ]);
-      if (result.rowCount === 0) throw new HttpError(404, "provider.not_found");
-      res.status(204).end();
-    }),
-  );
+  app.get(`${base}/providers`, signedIn, async (req) => {
+    const rows = await pool.query(
+      `SELECT id, name, base_url, model, enabled, priority, nudge_tools, api_key
+       FROM llm_providers WHERE user_id = $1 ORDER BY priority, name`,
+      [await ownerId(req)],
+    );
+    return { providers: rows.rows.map(publicProvider) };
+  });
+  app.post(`${base}/providers`, signedIn, async (req, reply) => {
+    const p = parse(providerSchema, req.body);
+    const row = await pool.query(
+      `INSERT INTO llm_providers (user_id, name, base_url, api_key, model, enabled, priority, nudge_tools)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, name, base_url, model, enabled, priority, nudge_tools, api_key`,
+      [await ownerId(req), p.name, p.base_url, credentialsBox.encrypt(p.api_key), p.model, p.enabled, p.priority, p.nudge_tools],
+    );
+    return reply.status(201).send(publicProvider(row.rows[0]));
+  });
+  app.put(`${base}/providers/:id`, signedIn, async (req) => {
+    const id = await ownedProvider(req, parse(uuid, param(req, "id")));
+    const p = parse(providerSchema, req.body);
+    const row = await pool.query(
+      `UPDATE llm_providers SET name = $2, base_url = $3,
+         api_key = CASE WHEN $4 = '' THEN api_key ELSE $4 END,
+         model = $5, enabled = $6, priority = $7, nudge_tools = $8
+       WHERE id = $1 AND user_id = $9
+       RETURNING id, name, base_url, model, enabled, priority, nudge_tools, api_key`,
+      [id, p.name, p.base_url, credentialsBox.encrypt(p.api_key), p.model, p.enabled, p.priority, p.nudge_tools, await ownerId(req)],
+    );
+    if (!row.rows[0]) throw new HttpError(404, "provider.not_found");
+    return publicProvider(row.rows[0]);
+  });
+  app.delete(`${base}/providers/:id`, signedIn, async (req, reply) => {
+    const result = await pool.query(`DELETE FROM llm_providers WHERE id = $1 AND user_id = $2`, [
+      await ownedProvider(req, parse(uuid, param(req, "id"))),
+      await ownerId(req),
+    ]);
+    if (result.rowCount === 0) throw new HttpError(404, "provider.not_found");
+    return reply.status(204).send();
+  });
   // The stored key, to show and copy it in the edit dialog.
-  router.get(
-    "/providers/:id/key",
-    handle(async (req, res) => {
-      const row = await pool.query<{ api_key: string }>(
-        `SELECT api_key FROM llm_providers WHERE id = $1 AND user_id = $2`,
-        [await ownedProvider(req, parse(uuid, req.params.id)), await ownerId(req)],
-      );
-      if (!row.rows[0]) throw new HttpError(404, "provider.not_found");
-      const key = openSecret(row.rows[0].api_key);
-      if (row.rows[0].api_key !== "" && !key) throw new HttpError(500, "secrets.key_missing");
-      res.set("Cache-Control", "no-store").json({ key });
-    }),
-  );
+  app.get(`${base}/providers/:id/key`, signedIn, async (req, reply) => {
+    const row = await pool.query<{ api_key: string }>(`SELECT api_key FROM llm_providers WHERE id = $1 AND user_id = $2`, [
+      await ownedProvider(req, parse(uuid, param(req, "id"))),
+      await ownerId(req),
+    ]);
+    if (!row.rows[0]) throw new HttpError(404, "provider.not_found");
+    const key = openSecret(row.rows[0].api_key);
+    if (row.rows[0].api_key !== "" && !key) throw new HttpError(500, "secrets.key_missing");
+    return reply.header("Cache-Control", "no-store").send({ key });
+  });
   // Tests what the edit dialog shows, saved or not. An empty key uses the one stored under id.
   for (const kind of ["test", "tool-test"]) {
-    router.post(
-      `/providers/${kind}`,
-      handle(async (req, res) => {
-        const draft = parse(providerDraftSchema, req.body);
-        const id = await ownedProvider(req, draft.id);
-        await toVoice(res, `/internal/providers/${kind}`, {
-          method: "POST",
-          body: { id, name: draft.name, base_url: draft.base_url, model: draft.model, api_key: draft.api_key },
-        });
-      }),
-    );
+    app.post(`${base}/providers/${kind}`, signedIn, async (req, reply) => {
+      const draft = parse(providerDraftSchema, req.body);
+      const id = await ownedProvider(req, draft.id);
+      return toVoice(reply, `/internal/providers/${kind}`, {
+        method: "POST",
+        body: { id, name: draft.name, base_url: draft.base_url, model: draft.model, api_key: draft.api_key },
+      });
+    });
   }
 
-  router.get(
-    "/provider-choices",
-    handle(async (req, res) => {
-      const rows = await pool.query(`SELECT id, name FROM llm_providers WHERE user_id = $1 ORDER BY priority, name`, [
-        await ownerId(req),
-      ]);
-      res.json({ providers: rows.rows });
-    }),
-  );
+  app.get(`${base}/provider-choices`, signedIn, async (req) => {
+    const rows = await pool.query(`SELECT id, name FROM llm_providers WHERE user_id = $1 ORDER BY priority, name`, [
+      await ownerId(req),
+    ]);
+    return { providers: rows.rows };
+  });
 
   // ---------------------------------------------------------------- devices
 
-  router.get(
-    "/devices",
-    handle(async (req, res) => {
-      const rows = await pool.query(`SELECT ${DEVICE_COLUMNS} FROM devices WHERE user_id = $1 ORDER BY created_at`, [
+  app.get(`${base}/devices`, signedIn, async (req) => {
+    const rows = await pool.query(`SELECT ${DEVICE_COLUMNS} FROM devices WHERE user_id = $1 ORDER BY created_at`, [
+      await ownerId(req),
+    ]);
+    return { devices: rows.rows };
+  });
+  app.post(`${base}/devices`, signedIn, async (req, reply) => {
+    const d = parse(deviceSchema, req.body);
+    const providerId = await ownedProvider(req, d.provider_id);
+    const row = await pool.query(
+      `INSERT INTO devices (user_id, name, voice, speed, persona, provider_id,
+          max_iterations, busy_phrase, still_busy_phrase, tools_enabled)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${DEVICE_COLUMNS}`,
+      [
         await ownerId(req),
-      ]);
-      res.json({ devices: rows.rows });
-    }),
-  );
-  router.post(
-    "/devices",
-    handle(async (req, res) => {
-      const d = parse(deviceSchema, req.body);
-      const providerId = await ownedProvider(req, d.provider_id);
-      const row = await pool.query(
-        `INSERT INTO devices (user_id, name, voice, speed, persona, provider_id,
-            max_iterations, busy_phrase, still_busy_phrase, tools_enabled)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${DEVICE_COLUMNS}`,
-        [
-          await ownerId(req),
-          d.name,
-          d.voice,
-          d.speed,
-          d.persona,
-          providerId,
-          d.max_iterations,
-          d.busy_phrase,
-          d.still_busy_phrase,
-          d.tools_enabled,
-        ],
-      );
-      res.status(201).json(row.rows[0]);
-    }),
-  );
-  router.put(
-    "/devices/:id",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const d = parse(deviceSchema, req.body);
-      const providerId = await ownedProvider(req, d.provider_id);
-      const row = await pool.query(
-        `UPDATE devices SET name = $2, voice = $3, speed = $4, persona = $5, provider_id = $6,
-           max_iterations = $7, busy_phrase = $8, still_busy_phrase = $9, tools_enabled = $10
-         WHERE id = $1 AND user_id = $11 RETURNING ${DEVICE_COLUMNS}`,
-        [
-          id,
-          d.name,
-          d.voice,
-          d.speed,
-          d.persona,
-          providerId,
-          d.max_iterations,
-          d.busy_phrase,
-          d.still_busy_phrase,
-          d.tools_enabled,
-          await ownerId(req),
-        ],
-      );
-      if (!row.rows[0]) throw new HttpError(404, "device.not_found");
-      res.json(row.rows[0]);
-    }),
-  );
-  router.delete(
-    "/devices/:id",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const owner = await ownerId(req);
-      await pool.query(`DELETE FROM devices WHERE id = $1 AND user_id = $2`, [id, owner]);
-      await pool.query(`UPDATE user_api_keys SET resources = array_remove(resources, $1) WHERE user_id = $2`, [id, owner]);
-      res.status(204).end();
-    }),
-  );
+        d.name,
+        d.voice,
+        d.speed,
+        d.persona,
+        providerId,
+        d.max_iterations,
+        d.busy_phrase,
+        d.still_busy_phrase,
+        d.tools_enabled,
+      ],
+    );
+    return reply.status(201).send(row.rows[0]);
+  });
+  app.put(`${base}/devices/:id`, signedIn, async (req) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const d = parse(deviceSchema, req.body);
+    const providerId = await ownedProvider(req, d.provider_id);
+    const row = await pool.query(
+      `UPDATE devices SET name = $2, voice = $3, speed = $4, persona = $5, provider_id = $6,
+         max_iterations = $7, busy_phrase = $8, still_busy_phrase = $9, tools_enabled = $10
+       WHERE id = $1 AND user_id = $11 RETURNING ${DEVICE_COLUMNS}`,
+      [
+        id,
+        d.name,
+        d.voice,
+        d.speed,
+        d.persona,
+        providerId,
+        d.max_iterations,
+        d.busy_phrase,
+        d.still_busy_phrase,
+        d.tools_enabled,
+        await ownerId(req),
+      ],
+    );
+    if (!row.rows[0]) throw new HttpError(404, "device.not_found");
+    return row.rows[0];
+  });
+  app.delete(`${base}/devices/:id`, signedIn, async (req, reply) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const owner = await ownerId(req);
+    await pool.query(`DELETE FROM devices WHERE id = $1 AND user_id = $2`, [id, owner]);
+    await pool.query(`UPDATE user_api_keys SET resources = array_remove(resources, $1) WHERE user_id = $2`, [id, owner]);
+    return reply.status(204).send();
+  });
 
-  router.post(
-    "/devices/:id/chat",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      await toVoice(res, `/internal/devices/${id}/chat`, {
-        method: "POST",
-        body: { text: parse(z.string().trim().min(1), req.body?.text) },
-      });
-    }),
-  );
-  router.post(
-    "/transcribe",
-    express.raw({ type: ["audio/wav", "audio/wave", "application/octet-stream"], limit: "8mb" }),
-    handle(async (req, res) => {
-      if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, "speech.no_audio");
-      await toVoiceBuffer(res, "/internal/transcribe", req.body, "audio/wav");
-    }),
-  );
-  router.post(
-    "/devices/:id/speak",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      await toVoice(res, `/internal/devices/${id}/speak`, {
-        method: "POST",
-        body: { text: parse(z.string().trim().min(1), req.body?.text) },
-      });
-    }),
-  );
-  router.get(
-    "/devices/:id/runs",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const rows = await pool.query(
-        `SELECT id, channel, status, user_text, final_text, iterations, input_tokens, output_tokens, error, started_at, finished_at
-         FROM agent_runs WHERE device_id = $1 ORDER BY started_at DESC LIMIT 20`,
-        [id],
-      );
-      res.json({ runs: rows.rows });
-    }),
-  );
-  router.get(
-    "/runs/:id",
-    handle(async (req, res) => {
-      const run = await pool.query(
-        `SELECT r.id FROM agent_runs r JOIN devices d ON d.id = r.device_id
-         WHERE r.id = $1 AND d.user_id = $2`,
-        [parse(uuid, req.params.id), await ownerId(req)],
-      );
-      if (!run.rows[0]) throw new HttpError(404, "run.not_found");
-      const steps = await pool.query(
-        `SELECT seq, kind, name, payload, duration_ms, error FROM agent_run_steps WHERE run_id = $1 ORDER BY seq`,
-        [req.params.id],
-      );
-      res.json({ steps: steps.rows });
-    }),
-  );
+  app.post(`${base}/devices/:id/chat`, signedIn, async (req, reply) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    return toVoice(reply, `/internal/devices/${id}/chat`, {
+      method: "POST",
+      body: { text: parse(z.string().trim().min(1), field(req, "text")) },
+    });
+  });
+  // A WAV recording (audio/wav, audio/wave or application/octet-stream, http.ts) up to 8 MB.
+  app.post(`${base}/transcribe`, { ...signedIn, bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, "speech.no_audio");
+    return toVoiceBuffer(reply, "/internal/transcribe", req.body, "audio/wav");
+  });
+  app.post(`${base}/devices/:id/speak`, signedIn, async (req, reply) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    return toVoice(reply, `/internal/devices/${id}/speak`, {
+      method: "POST",
+      body: { text: parse(z.string().trim().min(1), field(req, "text")) },
+    });
+  });
+  app.get(`${base}/devices/:id/runs`, signedIn, async (req) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const rows = await pool.query(
+      `SELECT id, channel, status, user_text, final_text, iterations, input_tokens, output_tokens, error, started_at, finished_at
+       FROM agent_runs WHERE device_id = $1 ORDER BY started_at DESC LIMIT 20`,
+      [id],
+    );
+    return { runs: rows.rows };
+  });
+  app.get(`${base}/runs/:id`, signedIn, async (req) => {
+    const runId = parse(uuid, param(req, "id"));
+    const run = await pool.query(
+      `SELECT r.id FROM agent_runs r JOIN devices d ON d.id = r.device_id
+       WHERE r.id = $1 AND d.user_id = $2`,
+      [runId, await ownerId(req)],
+    );
+    if (!run.rows[0]) throw new HttpError(404, "run.not_found");
+    const steps = await pool.query(
+      `SELECT seq, kind, name, payload, duration_ms, error FROM agent_run_steps WHERE run_id = $1 ORDER BY seq`,
+      [runId],
+    );
+    return { steps: steps.rows };
+  });
 
   // ---------------------------------------------------------------- memory of a device
 
-  router.get(
-    "/devices/:id/memory",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const device = await pool.query(`SELECT context FROM devices WHERE id = $1`, [id]);
-      const messages = await pool.query(
-        `SELECT id::text, role, content, metadata, created_at FROM device_messages WHERE device_id = $1 ORDER BY id DESC LIMIT 50`,
-        [id],
-      );
-      res.json({ context: device.rows[0]?.context ?? "", messages: messages.rows.reverse() });
-    }),
-  );
-  router.delete(
-    "/devices/:id/memory",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const what = parse(z.enum(["context", "messages", "all"]).default("all"), req.query.what);
-      if (what !== "messages") await pool.query(`UPDATE devices SET context = DEFAULT WHERE id = $1`, [id]);
-      if (what !== "context") await pool.query(`DELETE FROM device_messages WHERE device_id = $1`, [id]);
-      res.status(204).end();
-    }),
-  );
-  router.put(
-    "/devices/:id/context",
-    handle(async (req, res) => {
-      const id = await ownedDevice(req, parse(uuid, req.params.id));
-      const context = parse(z.string().trim().max(CONTEXT_CHARS), req.body?.context);
-      await pool.query(`UPDATE devices SET context = $2 WHERE id = $1`, [id, context]);
-      res.json({ context });
-    }),
-  );
+  app.get(`${base}/devices/:id/memory`, signedIn, async (req) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const device = await pool.query(`SELECT context FROM devices WHERE id = $1`, [id]);
+    const messages = await pool.query(
+      `SELECT id::text, role, content, metadata, created_at FROM device_messages WHERE device_id = $1 ORDER BY id DESC LIMIT 50`,
+      [id],
+    );
+    return { context: device.rows[0]?.context ?? "", messages: messages.rows.reverse() };
+  });
+  app.delete(`${base}/devices/:id/memory`, signedIn, async (req, reply) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const what = parse(z.enum(["context", "messages", "all"]).default("all"), (req.query as Params).what);
+    if (what !== "messages") await pool.query(`UPDATE devices SET context = DEFAULT WHERE id = $1`, [id]);
+    if (what !== "context") await pool.query(`DELETE FROM device_messages WHERE device_id = $1`, [id]);
+    return reply.status(204).send();
+  });
+  app.put(`${base}/devices/:id/context`, signedIn, async (req) => {
+    const id = await ownedDevice(req, parse(uuid, param(req, "id")));
+    const context = parse(z.string().trim().max(CONTEXT_CHARS), field(req, "context"));
+    await pool.query(`UPDATE devices SET context = $2 WHERE id = $1`, [id, context]);
+    return { context };
+  });
 
-  router.delete(
-    "/devices/:id/messages/:messageId",
-    handle(async (req, res) => {
-      await pool.query(`DELETE FROM device_messages WHERE device_id = $1 AND id = $2`, [
-        await ownedDevice(req, parse(uuid, req.params.id)),
-        parse(z.coerce.number().int(), req.params.messageId),
-      ]);
-      res.status(204).end();
-    }),
-  );
+  app.delete(`${base}/devices/:id/messages/:messageId`, signedIn, async (req, reply) => {
+    await pool.query(`DELETE FROM device_messages WHERE device_id = $1 AND id = $2`, [
+      await ownedDevice(req, parse(uuid, param(req, "id"))),
+      parse(z.coerce.number().int(), param(req, "messageId")),
+    ]);
+    return reply.status(204).send();
+  });
 
-  registerMcp(router);
-
-  router.use(sendError);
-
-  return router;
+  registerMcpRoutes(app, base, signedIn);
 }

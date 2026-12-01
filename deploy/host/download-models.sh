@@ -1,5 +1,6 @@
 #!/bin/bash
-# Downloads the speech models into models/ (once, about 400 MB). Existing files are kept.
+# Downloads the speech models into models/ of the repo or release (once, about 400 MB). Existing files are kept.
+# On the host models/ is a link to STATE_DIR/models (STATE_LINKS in deploy/release.conf), so they survive releases.
 # Each device picks one of the voices in the admin area.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."

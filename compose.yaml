@@ -23,7 +23,7 @@ services:
 
   # Migriert die Datenbank beim Start; Konten, ESP-Schluessel, Adminbereich
   web:
-    build: { context: ., dockerfile: deployments/docker/Dockerfile, target: web }
+    build: { context: ., dockerfile: deploy/docker/Dockerfile, target: web }
     restart: unless-stopped
     environment: *env
     depends_on:
@@ -31,13 +31,13 @@ services:
 
   # Spracherkennung, KI, Sprachausgabe; startet erst, wenn die Migrationen da sind (sonst Neustart)
   voice:
-    build: { context: ., dockerfile: deployments/docker/Dockerfile, target: voice }
+    build: { context: ., dockerfile: deploy/docker/Dockerfile, target: voice }
     restart: unless-stopped
     environment: *env
     volumes: [models:/app/models]
     # Dockers Standardprofil plus clone/unshare/setns: die Sandbox von Chromium (Seiten mit JavaScript)
     # braucht User-Namespaces; ohne sie liefe Chromium nur mit --no-sandbox.
-    security_opt: [seccomp=deployments/docker/seccomp-chromium.json]
+    security_opt: [seccomp=deploy/docker/seccomp-chromium.json]
     depends_on: [web]
 
   searxng:
@@ -45,10 +45,10 @@ services:
     restart: unless-stopped
     environment:
       SEARXNG_SECRET: ${CREDENTIALS_KEY}
-    volumes: [./deployments/pi/searxng/settings.yml:/etc/searxng/settings.yml:ro]
+    volumes: [./deploy/host/searxng/settings.yml:/etc/searxng/settings.yml:ro]
 
   proxy:
-    build: { context: ., dockerfile: deployments/docker/Dockerfile, target: proxy }
+    build: { context: ., dockerfile: deploy/docker/Dockerfile, target: proxy }
     restart: unless-stopped
     environment:
       SITE: ${SITE:-:80}

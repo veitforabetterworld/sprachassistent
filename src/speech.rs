@@ -71,7 +71,7 @@ mod sherpa {
         let path = dir.join(file);
         if !path.exists() {
             return Err(anyhow!(
-                "{} fehlt (deployments/pi/download-models.sh)",
+                "{} fehlt (deploy/host/download-models.sh)",
                 path.display()
             ));
         }

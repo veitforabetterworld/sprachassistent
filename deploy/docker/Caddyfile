@@ -1,4 +1,4 @@
-# Wie deployments/pi/nginx/sprachassistent.conf. SITE aus der .env: ":80" fuer das Heimnetz (http),
+# Wie deploy/nginx-instance.conf. SITE aus der .env: ":80" fuer das Heimnetz (http),
 # ein Domainname fuer HTTPS mit automatischem Let's-Encrypt-Zertifikat.
 {$SITE::80} {
 	encode gzip

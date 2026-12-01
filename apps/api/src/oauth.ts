@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import type { Request, Response } from "express";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { UserId } from "@veit/auth-server";
-import { getAuthUser } from "@veit/auth-server/express";
-import { pool } from "./db.js";
+import { getAuthUser } from "@veit/auth-server/fastify";
+import { pool } from "./db/client.js";
 import { HttpError } from "./http.js";
 import { credentialsBox } from "./secrets.js";
 import { appSettings } from "./settings.js";
@@ -17,15 +17,15 @@ const SCOPES: Record<string, string> = {
   gmail: "https://www.googleapis.com/auth/gmail.modify",
 };
 
-function originOf(req: Request): string {
-  return `${req.protocol}://${req.get("host")}`;
+function originOf(req: FastifyRequest): string {
+  return `${req.protocol}://${req.headers.host}`;
 }
 
-function redirectUri(req: Request): string {
+function redirectUri(req: FastifyRequest): string {
   return `${originOf(req)}/v1/admin/mcp/oauth/callback`;
 }
 
-export async function startOAuth(req: Request, res: Response, userId: UserId, serverId: string): Promise<void> {
+export async function startOAuth(req: FastifyRequest, reply: FastifyReply, userId: UserId, serverId: string) {
   const row = await pool.query<{ preset: string; user_id: string }>(
     `SELECT preset, user_id::text FROM mcp_servers WHERE id = $1 AND user_id = $2`,
     [serverId, userId],
@@ -52,17 +52,17 @@ export async function startOAuth(req: Request, res: Response, userId: UserId, se
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", state);
-  res.redirect(url.toString());
+  return reply.redirect(url.toString());
 }
 
-export async function finishOAuth(req: Request, res: Response): Promise<void> {
-  const back = (query: string) => res.redirect(`/werkzeuge?${query}`);
+export async function finishOAuth(req: FastifyRequest, reply: FastifyReply) {
+  const back = (query: string) => reply.redirect(`/werkzeuge?${query}`);
+  const query = req.query as Record<string, string | undefined>;
   const user = getAuthUser(req);
-  const state = String(req.query.state ?? "");
-  const code = String(req.query.code ?? "");
+  const state = String(query.state ?? "");
+  const code = String(query.code ?? "");
   if (!user || !state || !code) {
-    back("oauth=error");
-    return;
+    return back("oauth=error");
   }
   const saved = await pool.query<{ user_id: string; server_id: string }>(
     `DELETE FROM oauth_states WHERE state = $1 AND expires_at > NOW() RETURNING user_id::text, server_id::text`,
@@ -70,8 +70,7 @@ export async function finishOAuth(req: Request, res: Response): Promise<void> {
   );
   const row = saved.rows[0];
   if (!row || String(row.user_id) !== String(user.id)) {
-    back("oauth=error");
-    return;
+    return back("oauth=error");
   }
   const clientId = (await appSettings.get("google_oauth_client_id")) ?? "";
   const clientSecret = (await appSettings.get("google_oauth_client_secret")) ?? "";
@@ -88,13 +87,11 @@ export async function finishOAuth(req: Request, res: Response): Promise<void> {
     body,
   });
   if (!token.ok) {
-    back("oauth=error");
-    return;
+    return back("oauth=error");
   }
   const json = (await token.json()) as { access_token?: string; refresh_token?: string; expires_in?: number };
   if (!json.refresh_token || !json.access_token) {
-    back("oauth=error");
-    return;
+    return back("oauth=error");
   }
   const blob = JSON.stringify({
     refresh_token: json.refresh_token,
@@ -106,5 +103,5 @@ export async function finishOAuth(req: Request, res: Response): Promise<void> {
     credentialsBox.encrypt(blob),
     user.id,
   ]);
-  back("oauth=ok");
+  return back("oauth=ok");
 }
