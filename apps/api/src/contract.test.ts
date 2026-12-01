@@ -4,6 +4,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import bcrypt from "bcryptjs";
 import type { Pool } from "pg";
+import { readFileSync } from "node:fs";
+import { TRANSCRIBE_MAX_BYTES } from "./admin.js";
 import { prepareTestDatabase, startTestServer, type TestServer } from "./test-server.js";
 
 /**
@@ -50,6 +52,23 @@ function fakeVoice(): Promise<{ server: Server; url: string; seen: Array<{ metho
     }),
   );
 }
+
+describe("upload limits", () => {
+  it("lets nginx pass 12 MB to /v1/admin/transcribe and keeps 1 MB for the rest of /v1", () => {
+    const conf = readFileSync(new URL("../../../deploy/nginx-instance.conf", import.meta.url), "utf8");
+    const block = (head: string) => {
+      const start = conf.indexOf(`${head} {`);
+      assert.notEqual(start, -1, head);
+      return conf.slice(start, conf.indexOf("\n  }", start));
+    };
+    const transcribe = block("location = /v1/admin/transcribe");
+    assert.match(transcribe, /client_max_body_size 12m;/);
+    assert.match(transcribe, /include \/etc\/nginx\/snippets\/sprachassistent-headers\.conf;/);
+    assert.match(transcribe, /proxy_pass http:\/\/veit_\{\{INSTANCE_ID\}\}_api;/);
+    assert.match(block("location /v1/"), /client_max_body_size 1m;/);
+    assert.equal(TRANSCRIBE_MAX_BYTES, 12 * 1024 * 1024);
+  });
+});
 
 describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set" }, () => {
   let server: TestServer;
@@ -447,6 +466,12 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     assert.equal(heard.status, 200);
     assert.deepEqual(await heard.json(), { text: "erkannt", bytes: wav.length });
     assert.equal(voice.seen.at(-1)!.type, "audio/wav");
+    const largest = Buffer.alloc(TRANSCRIBE_MAX_BYTES, 7);
+    const big = await admin("/transcribe", { method: "POST", body: largest, type: "audio/wav" });
+    assert.equal(big.status, 200);
+    assert.deepEqual(await big.json(), { text: "erkannt", bytes: largest.length });
+    const tooBig = await admin("/transcribe", { method: "POST", body: Buffer.alloc(TRANSCRIBE_MAX_BYTES + 1, 7), type: "audio/wav" });
+    assert.equal(tooBig.status, 413);
     const octets = await admin("/transcribe", { method: "POST", body: Buffer.from([1, 2]), type: "application/octet-stream" });
     assert.deepEqual(await octets.json(), { text: "erkannt", bytes: 2 });
     for (const init of [{ body: Buffer.alloc(0), type: "audio/wav" }, { body: json({ a: 1 }) }]) {
