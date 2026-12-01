@@ -76,6 +76,9 @@ const DEVICE_COLUMNS = `id, name, voice, speed, persona, provider_id, max_iterat
 /** Same limit as CONTEXT_CHARS in src/context.rs. */
 const CONTEXT_CHARS = 500;
 
+/** Largest recording for /v1/admin/transcribe: MAX_UPLOAD in src/api.rs, client_max_body_size in deploy/nginx-instance.conf. */
+export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
+
 function keyHint(key: string): string {
   return key.length > 8 ? `…${key.slice(-4)}` : "";
 }
@@ -301,8 +304,9 @@ export function registerAdminRoutes(app: FastifyInstance, prefix: string): void 
       body: { text: parse(z.string().trim().min(1), field(req, "text")) },
     });
   });
-  // A WAV recording (audio/wav, audio/wave or application/octet-stream, http.ts) up to 8 MB.
-  app.post(`${base}/transcribe`, { ...signedIn, bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
+  // A WAV recording (audio/wav, audio/wave or application/octet-stream, http.ts) up to 12 MB, like nginx
+  // (deploy/nginx-instance.conf) and the voice server (MAX_UPLOAD in src/api.rs).
+  app.post(`${base}/transcribe`, { ...signedIn, bodyLimit: TRANSCRIBE_MAX_BYTES }, async (req, reply) => {
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, "speech.no_audio");
     return toVoiceBuffer(reply, "/internal/transcribe", req.body, "audio/wav");
   });

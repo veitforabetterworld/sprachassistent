@@ -15,6 +15,15 @@
 	handle /v1/health {
 		reverse_proxy voice:3020
 	}
+	# Diktat im Adminbereich: WAV-Aufnahme bis 12 MB, sonst wie /v1/*
+	handle /v1/admin/transcribe {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy web:3022 {
+			flush_interval -1
+		}
+	}
 	handle /v1/* {
 		request_body {
 			max_size 1MB
