@@ -7,5 +7,6 @@
 @source "../../../veit-framework/packages/react-api-keys/src";
 @source "../../../veit-framework/packages/react-app-settings/src";
 @source "../../../veit-framework/packages/react-theme/src";
+@source "../../../veit-framework/packages/react-i18n/src";
 @import "@veit/react-controls/theme.css";
 @import "./brand.css";

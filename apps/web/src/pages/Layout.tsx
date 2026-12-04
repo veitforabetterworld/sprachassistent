@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { VeitLocaleSwitch } from "@veit/react-i18n";
 import { VeitThemeSwitch } from "@veit/react-theme";
 import { AppShell, VeitAppHeader, VeitButton } from "@veit/react-controls";
 import { useAccount } from "../api";
-import type { MessageKey } from "../i18n/de";
-import { useI18n } from "../i18n/I18nProvider";
+import { useI18n, type MessageKey } from "../i18n";
 
 /** Inline text links, as in Hochwasserdienst. */
 export const linkClass = "text-primary no-underline hover:underline";
@@ -24,16 +24,6 @@ function navClass(active: boolean): string {
   return `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium no-underline ${
     active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
   }`;
-}
-
-/** The other locale, as a short label for the switch. */
-function LocaleSwitch() {
-  const { t, locale, setLocale } = useI18n();
-  return (
-    <VeitButton variant="ghost" aria-label={t("switchLocale")} title={t("switchLocale")} onClick={() => setLocale(locale === "de" ? "en" : "de")}>
-      {locale === "de" ? "EN" : "DE"}
-    </VeitButton>
-  );
 }
 
 /** Header with the admin tabs and the account; the same on every signed-in page. */
@@ -64,9 +54,9 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
         }
         themeSwitch={<VeitThemeSwitch locale={locale} />}
+        localeSwitch={<VeitLocaleSwitch />}
         tools={
           <>
-            <LocaleSwitch />
             <VeitButton variant="secondary" onClick={() => void logout()}>
               {t("logout")}
             </VeitButton>

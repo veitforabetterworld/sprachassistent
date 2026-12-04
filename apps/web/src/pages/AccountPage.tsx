@@ -2,7 +2,7 @@ import { VeitSsoAccountSettings, veitAccountTexts } from "@veit/react-account";
 import { veitAuthErrorText, veitAuthT } from "@veit/react-auth";
 import { VeitPage } from "@veit/react-controls";
 import { ACCOUNT_URL, accountClient, useAccount } from "../api";
-import { useI18n } from "../i18n/I18nProvider";
+import { useI18n } from "../i18n";
 import { SignedIn } from "./admin/AdminLayout";
 
 /** Who is signed in, a link to the central account (profile, password, two-factor login, deletion), sessions here. */

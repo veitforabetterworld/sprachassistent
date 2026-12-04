@@ -21,7 +21,7 @@ import { VeitSortableActivatorRow, VeitSortableVerticalList } from "@veit/react-
 import { adminApi, codeText, errorDetail, errorText, type Provider, type ProviderInput } from "../../api";
 import { ErrorDetails } from "./ErrorDetails";
 import type { MessageKey } from "../../i18n/de";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 import { linkClass } from "../Layout";
 
 /** OpenAI-compatible endpoints with a free tier (or local). `nameKey` names a preset whose name is text. */

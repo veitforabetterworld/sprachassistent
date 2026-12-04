@@ -4,7 +4,7 @@ import { VeitToastProvider } from "@veit/react-controls";
 import { createVeitDialogUnsavedConfirm, VeitDialogUnsavedConfirmProvider } from "@veit/react-dialog";
 import { veitAuthT, veitSsoRoutes } from "@veit/react-auth";
 import { ACCOUNT_URL, AuthProvider, LOGIN_URL, useAccount } from "./api";
-import { I18nProvider, useI18n } from "./i18n/I18nProvider";
+import { I18nProvider, useI18n } from "./i18n";
 import { AccountPage } from "./pages/AccountPage";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { DevicesPage } from "./pages/admin/DevicesPage";
@@ -53,8 +53,8 @@ function AdminOnly({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
-    <I18nProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <I18nProvider>
         <Toasts>
         <UnsavedConfirm>
           <Routes>
@@ -78,7 +78,7 @@ export function App() {
           </Routes>
         </UnsavedConfirm>
         </Toasts>
-      </AuthProvider>
-    </I18nProvider>
+      </I18nProvider>
+    </AuthProvider>
   );
 }

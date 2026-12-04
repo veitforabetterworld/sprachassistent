@@ -20,7 +20,7 @@ import {
 import { VeitOverlayDialog, VeitOverlayEditDialog, useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
 import { adminApi, codeText, errorText, type McpInput, type McpServer, type McpTool, type NativeTool, type ToolEffect } from "../../api";
 import type { MessageKey } from "../../i18n/de";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 import { ErrorDetails } from "./ErrorDetails";
 
 const PRESET_URL: Record<string, string> = {

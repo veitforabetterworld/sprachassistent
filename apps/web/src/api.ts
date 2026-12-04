@@ -4,7 +4,7 @@ import { createRestAccountClient } from "@veit/react-account";
 import { createRestApiKeysClient } from "@veit/react-api-keys";
 import { createRestAppSettingsClient } from "@veit/react-app-settings";
 import { formatLocalizedDateTime } from "@veit/intl";
-import { getActiveLocale } from "./i18n/locale";
+import { getActiveLocale } from "./i18n";
 import { readJson, type Failure } from "./errors";
 
 /** The web API (apps/api) behind nginx and the Vite proxy. */

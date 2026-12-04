@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VEIT_SETTINGS_ACTIONS, VeitAlert, VeitDeleteButton, VeitField, VeitInput, VeitSelect, VeitSettingsToggleRow, VeitTextarea } from "@veit/react-controls";
 import { VeitOverlayEditDialog, useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
 import { adminApi, errorText, type Device, type DeviceInput, type Voice } from "../../api";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 
 const DEFAULT_VOICE = "vits-piper-de_DE-thorsten-medium"; // i18n-ignore: voice id
 const DEFAULT_PROVIDER = "default";
