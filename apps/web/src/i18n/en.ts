@@ -287,7 +287,6 @@ export const en: Record<MessageKey, string> = {
   errServerUnavailable: "The server is not answering right now. Please try again in a moment.",
   errValidation: "Please check your input.",
   errValidationFields: "Please check: {fields}",
-  errAdminRequired: "This needs an admin account.",
   errDeleteSelf: "Delete your own account under Account.",
   errDeviceNotFound: "This chatbot no longer exists.",
   errDeviceMissing: "This API key covers several chatbots. Name the chatbot with ?device=<id>.",

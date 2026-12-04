@@ -1,10 +1,9 @@
-import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { registerFastifyAppSettings } from "@veit/app-settings/fastify";
-import { getAuthUser } from "@veit/auth-server/fastify";
+import { getAuthUser, type FastifyAuth } from "@veit/auth-server/fastify";
 import {
   approveAccount,
-  isAdmin,
   listAccounts,
   removeAccount,
   sendResetLink,
@@ -98,23 +97,12 @@ function publicProvider(row: { api_key: string; id: string; name: string; base_u
   };
 }
 
-/** Signed-in users only: 401 { code: auth.unauthenticated }. */
-export const requireUser: preHandlerAsyncHookHandler = async (req, reply) => {
-  if (!getAuthUser(req)) return reply.status(401).send({ code: "auth.unauthenticated" });
-};
-
-/** Signed-in admins only: 401 { code: auth.unauthenticated }, 403 { code: admin.required }. */
-export const requireAdmin: preHandlerAsyncHookHandler = async (req, reply) => {
-  const user = getAuthUser(req);
-  if (!user) return reply.status(401).send({ code: "auth.unauthenticated" });
-  if (!(await isAdmin(user.id))) return reply.status(403).send({ code: "admin.required" });
-};
-
 type Params = Record<string, string | undefined>;
 const param = (req: FastifyRequest, name: string) => (req.params as Params)[name];
 
-/** The admin area under {prefix}/admin. */
-export function registerAdminRoutes(app: FastifyInstance, prefix: string): void {
+/** The admin area under {prefix}/admin; signed in and admin checks come from registerFastifyAuth. */
+export function registerAdminRoutes(app: FastifyInstance, prefix: string, auth: FastifyAuth): void {
+  const { requireUser, requireAdmin } = auth;
   const base = `${prefix}/admin`;
   const signedIn = { preHandler: requireUser };
   const admin = { preHandler: requireAdmin };

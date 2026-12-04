@@ -10,7 +10,6 @@ export type Failure = { code: string; detail?: string };
 const CODE_KEY: Record<string, MessageKey> = {
   internal: "errInternal",
   validation: "errValidation",
-  "admin.required": "errAdminRequired",
   "account.delete_self": "errDeleteSelf",
   "device.not_found": "errDeviceNotFound",
   "device.missing": "errDeviceMissing",

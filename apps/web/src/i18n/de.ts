@@ -285,7 +285,6 @@ export const de = {
   errServerUnavailable: "Der Server antwortet gerade nicht. Bitte gleich erneut versuchen.",
   errValidation: "Bitte die Eingaben prüfen.",
   errValidationFields: "Bitte prüfen: {fields}",
-  errAdminRequired: "Dafür braucht es ein Adminkonto.",
   errDeleteSelf: "Das eigene Konto löschst du unter Konto.",
   errDeviceNotFound: "Diesen Chatbot gibt es nicht mehr.",
   errDeviceMissing: "Dieser API-Schlüssel gilt für mehrere Chatbots. Gib den Chatbot mit ?device=<id> an.",

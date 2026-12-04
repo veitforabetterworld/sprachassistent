@@ -206,7 +206,7 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
       assert.equal((await call("/v1/me/api-keys", { cookie: fresh })).status, 403);
       const session = (await (await call("/v1/auth/session", { cookie: fresh })).json()) as { user: { verification_required: boolean } };
       assert.equal(session.user.verification_required, true);
-      assert.equal((await call("/v1/ready", { cookie: fresh })).status, 200);
+      assert.equal((await call("/v1/ready")).status, 200);
       assert.equal((await call("/v1/admin/devices", { cookie: memberCookie })).status, 200);
       assert.equal((await call("/v1/admin/devices")).status, 401);
       assert.equal((await call("/v1/auth/logout", { method: "POST", cookie: fresh })).status, 200);
@@ -218,11 +218,11 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
   it("guards the admin area", async () => {
     const anonymous = await call("/v1/admin/devices");
     assert.equal(anonymous.status, 401);
-    assert.deepEqual(await anonymous.json(), { code: "auth.unauthenticated" });
+    assert.deepEqual(await anonymous.json(), { error: "auth.unauthenticated", code: "auth.unauthenticated" });
     for (const path of ["/users", "/settings"]) {
       const res = await member(path);
       assert.equal(res.status, 403, path);
-      assert.deepEqual(await res.json(), { code: "admin.required" });
+      assert.deepEqual(await res.json(), { error: "auth.admin_required", code: "auth.admin_required" });
     }
     assert.equal((await member("/providers")).status, 200);
   });

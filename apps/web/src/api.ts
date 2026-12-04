@@ -6,8 +6,8 @@ import { formatLocalizedDateTime } from "@veit/intl";
 import { getActiveLocale } from "./i18n/locale";
 import { readJson, type Failure } from "./errors";
 
-/** Signed-in user as apps/api sends it (@veit/auth-server) plus the admin flag. */
-export type AccountUser = VeitWireUser & { is_admin: boolean; verification_required: boolean };
+/** Signed-in user as apps/api sends it (@veit/auth-server, with is_admin) plus the verification setting. */
+export type AccountUser = VeitWireUser & { verification_required: boolean };
 
 export const authClient = createRestAuthClient<AccountUser>("/v1", (wire) => wire as AccountUser);
 export const accountClient = createRestAccountClient("/v1", veitFetchJson, (iso) => formatLocalizedDateTime(getActiveLocale(), iso));
