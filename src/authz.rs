@@ -315,14 +315,19 @@ mod tests {
                 }
             }
         });
-        assert!(validate_args(&schema, &json!({"area": "Küche", "count": 2, "mode": "on", "ids": ["a"]})).is_ok());
+        assert!(validate_args(
+            &schema,
+            &json!({"area": "Küche", "count": 2, "mode": "on", "ids": ["a"]})
+        )
+        .is_ok());
         assert!(validate_args(&schema, &json!({"area": null})).is_ok());
         let fraction = validate_args(&schema, &json!({"area": "Küche", "count": 1.5})).unwrap_err();
         assert!(fraction.contains("count"));
         assert!(fraction.contains("integer"));
         assert!(validate_args(&schema, &json!({"area": "Küche", "mode": "maybe"})).is_err());
         assert!(validate_args(&schema, &json!({"area": "Küche", "ids": [1]})).is_err());
-        let nested = validate_args(&schema, &json!({"area": "Küche", "filter": {"room": 1}})).unwrap_err();
+        let nested =
+            validate_args(&schema, &json!({"area": "Küche", "filter": {"room": 1}})).unwrap_err();
         assert!(nested.contains("filter.room"));
         assert!(nested.contains("string"));
         assert!(validate_args(&schema, &json!({"area": "Küche", "extra": true})).is_err());

@@ -1104,10 +1104,7 @@ mod tests {
             flavor("https://generativelanguage.googleapis.com/v1beta/openai"),
             Flavor::Gemini
         );
-        assert_eq!(
-            flavor("https://api.groq.com/openai/v1"),
-            Flavor::Groq
-        );
+        assert_eq!(flavor("https://api.groq.com/openai/v1"), Flavor::Groq);
         assert_eq!(flavor("http://127.0.0.1:11434/v1"), Flavor::Compatible);
     }
 
@@ -1289,7 +1286,8 @@ mod tests {
             }],
         };
         assert_eq!(
-            unsigned.to_api(Flavor::Gemini)["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
+            unsigned.to_api(Flavor::Gemini)["tool_calls"][0]["extra_content"]["google"]
+                ["thought_signature"],
             UNSIGNED
         );
     }

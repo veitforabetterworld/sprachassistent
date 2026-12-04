@@ -452,10 +452,7 @@ fn approval_turn(
             .map(String::as_str)
             .unwrap_or(&call.name);
         let framed = frame_tool_result(label, body);
-        messages.push(ChatMessage::tool_result(
-            &call.id,
-            truncate(&framed, 2000),
-        ));
+        messages.push(ChatMessage::tool_result(&call.id, truncate(&framed, 2000)));
     }
     messages
 }
