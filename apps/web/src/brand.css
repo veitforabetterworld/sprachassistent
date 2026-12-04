@@ -1,0 +1,42 @@
+/*
+ * Eigenes Theme des Sprachassistenten auf dem Theme-System des Frameworks (@veit/react-controls/theme.css):
+ * Stimme und KI, ein tiefes Tintenviolett mit Lavendel als Primärfarbe und warmem Apricot als Akzent (Warnung,
+ * Logo). Dunkel ist Standard (:root), hell über data-theme="light" (@veit/react-theme). Nur Variablen, keine Regeln
+ * (scripts/no-custom-css.mjs --allow-css brand.css). Größerer Radius für eine weichere, freundliche Anmutung.
+ */
+:root {
+  --background: #120e1d;
+  --foreground: #f0ebf9;
+  --primary: #b9a0ff;
+  --primary-foreground: #1d0f40;
+  --muted: rgba(200, 180, 255, 0.08);
+  --muted-foreground: #a99fbf;
+  --border: rgba(205, 190, 255, 0.13);
+  --destructive: #ff7d8a;
+  --destructive-foreground: #2a0910;
+  --card: #1b152b;
+  --ring: #b9a0ff;
+  --warning: #ffad5c;
+  --warning-foreground: #ffd3a3;
+  --info: #8db6ff;
+  --success: #74d9a0;
+  --radius: 1rem;
+}
+
+[data-theme="light"] {
+  --background: #f7f4fc;
+  --foreground: #1e1633;
+  --primary: #6a3dd3;
+  --primary-foreground: #ffffff;
+  --muted: #ece6f7;
+  --muted-foreground: #62587a;
+  --border: rgba(45, 25, 90, 0.13);
+  --destructive: #c0304a;
+  --destructive-foreground: #ffffff;
+  --card: #ffffff;
+  --ring: #6a3dd3;
+  --warning: #b4530a;
+  --warning-foreground: #8a3c00;
+  --info: #2d5fc4;
+  --success: #1c7a45;
+}

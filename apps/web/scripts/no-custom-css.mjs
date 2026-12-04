@@ -13,7 +13,23 @@ const sources = [
   "../../../veit-framework/packages/react-account/src",
   "../../../veit-framework/packages/react-api-keys/src",
   "../../../veit-framework/packages/react-app-settings/src",
+  "../../../veit-framework/packages/react-theme/src",
 ].flatMap((glob) => ["--source", glob]);
 const controls = join(here, "../../../veit-framework/packages/react-account/src");
-const result = spawnSync(process.execPath, [runner, join(here, "../src"), "--controls", controls, ...sources], { stdio: "inherit" });
+const result = spawnSync(
+  process.execPath,
+  [
+    runner,
+    join(here, "../src"),
+    // Eigenes Theme: nur Variablen (src/brand.css).
+    "--allow-css",
+    "brand.css",
+    "--allow-import",
+    '@import "./brand.css";',
+    "--controls",
+    controls,
+    ...sources,
+  ],
+  { stdio: "inherit" },
+);
 process.exit(result.status ?? 1);
