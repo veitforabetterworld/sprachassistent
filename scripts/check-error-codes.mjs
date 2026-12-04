@@ -1,13 +1,14 @@
 // Errors reach the admin area as codes, which apps/web/src/errors.ts words in every language.
 // This check fails on an error text written into apps/api or the voice server instead of a code, and on
-// a code the web has no sentence for. Codes of @veit/auth-server (auth.*, api_keys.*) bring their own texts.
+// a code the web has no sentence for. Codes of @veit/auth-server (auth.*, api_keys.*) and the general codes of
+// @veit/react-i18n (internal, validation, not_found, rate_limited, network) bring their own texts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CODE = /^[a-z_]+(\.[a-z_]+)*$/;
-const OWN_TEXTS = /^(auth|api_keys)\./;
+const OWN_TEXTS = /^(auth|api_keys)\.|^(internal|validation|not_found|rate_limited|network)$/;
 
 function files(dir, ext) {
   return readdirSync(dir).flatMap((name) => {

@@ -1,4 +1,4 @@
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 
 /** What the other side said behind an error, folded away under our own sentence. */
 export function ErrorDetails({ detail }: { detail?: string }) {

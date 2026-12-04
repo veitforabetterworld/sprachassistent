@@ -10,7 +10,7 @@ import {
 } from "@veit/react-app-settings";
 import { VeitAlert, VeitPage } from "@veit/react-controls";
 import { adminApi, codeText, errorDetail, errorText, settingsClient } from "../../api";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 
 /** The test mail's error with what the mail server said, so a wrong password or port shows up. */
 function testMailErrorText(error: unknown): string {

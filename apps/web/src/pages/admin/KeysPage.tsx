@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VeitApiKeysSection, veitApiKeysTexts, type VeitApiKeysTexts } from "@veit/react-api-keys";
 import { VeitAlert, VeitPage } from "@veit/react-controls";
 import { DEVICE_TALK, adminApi, apiKeysClient, errorText, type Device } from "../../api";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 
 /** One API key per chatbot with the fixed permission device.talk (checked again on the server). */
 export function KeysPage() {

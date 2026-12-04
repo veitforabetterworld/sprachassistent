@@ -3,7 +3,7 @@ import { ArrowUp, ChevronRight, Mic, Square, Volume2 } from "lucide-react";
 import { VeitAlert, VeitButton, VeitInput, VeitScrollArea, VeitSpinner } from "@veit/react-controls";
 import { adminApi, errorText, speakUrl, transcribe, type Message, type ToolCallMeta } from "../../api";
 import { micErrorText } from "../../errors";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 
 type Action = { id: string; name: string; detail: string; error: boolean };
 type Turn = { id: string; user?: Message; actions: Action[]; reply?: Message };

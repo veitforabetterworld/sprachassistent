@@ -13,7 +13,7 @@ import {
   VeitTabBar,
 } from "@veit/react-controls";
 import { adminApi, errorText, type Device, type Voice } from "../../api";
-import { useI18n } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n";
 import { ChatPanel } from "./ChatPanel";
 import { DeviceEditDialog } from "./DeviceEditDialog";
 
