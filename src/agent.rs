@@ -14,7 +14,9 @@ use crate::assistant::{self, ToolRules};
 use crate::authz::{approval_word, frame_tool_result, truncate, validate_args, Approval, Effect};
 use crate::context::{self, ReplyCut};
 use crate::failure;
-use crate::llm::{model_tool_names, ChatMessage, ChatModel, Flavor, Provider, ToolCall, ToolDef};
+use crate::llm::{
+    model_tool_name, model_tool_names, ChatMessage, ChatModel, Flavor, Provider, ToolCall, ToolDef,
+};
 use crate::phrases::{self, Phrases};
 use crate::runs::{RunGuard, CANCELLED, COMPLETED, FAILED, WAITING};
 use crate::secrets::Secrets;
@@ -972,12 +974,20 @@ fn offer_for<'a>(
     aliases: &HashMap<String, String>,
     called: &str,
 ) -> Option<&'a ToolOffer> {
-    offers.iter().find(|offer| {
-        offer.name == called
-            || aliases
-                .get(&offer.name)
-                .is_some_and(|alias| alias == called)
-    })
+    offers
+        .iter()
+        .find(|offer| {
+            offer.name == called
+                || aliases
+                    .get(&offer.name)
+                    .is_some_and(|alias| alias == called)
+        })
+        // A model that writes the safe form (server_call_tool for server__call_tool) still meets its tool.
+        .or_else(|| {
+            offers
+                .iter()
+                .find(|offer| model_tool_name(&offer.name) == called)
+        })
 }
 
 async fn execute(

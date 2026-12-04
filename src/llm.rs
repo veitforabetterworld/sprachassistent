@@ -367,7 +367,7 @@ fn slim_schema(value: &Value) -> Value {
     }
 }
 
-fn model_tool_name(name: &str) -> String {
+pub fn model_tool_name(name: &str) -> String {
     let mut out = String::new();
     let mut underscore = false;
     for c in name.chars() {
