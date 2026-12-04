@@ -15,10 +15,8 @@ const USER_NAV: Array<{ to: string; label: MessageKey }> = [
   { to: "/werkzeuge", label: "navMcp" },
   { to: "/ki-anbieter", label: "navProviders" },
 ];
-const ADMIN_NAV: Array<{ to: string; label: MessageKey }> = [
-  { to: "/admin/benutzer", label: "navUsers" },
-  { to: "/admin/einstellungen", label: "navSettings" },
-];
+/** Admins only (role `admin` in the central account); the tabs are in the admin area. */
+const ADMIN_NAV: Array<{ to: string; label: MessageKey }> = [{ to: "/admin", label: "navAdmin" }];
 
 function navClass(active: boolean): string {
   return `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium no-underline ${

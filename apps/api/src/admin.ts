@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { registerFastifyAppSettings } from "@veit/app-settings/fastify";
-import { getAuthUser, type FastifyAuth } from "@veit/auth-server/fastify";
-import { listAccounts, removeAccount, sendSmtpTestMail } from "./accounts.js";
+import { getAuthUser, registerFastifyAdminUsers, zitadelConsoleUrl, type FastifyAuth } from "@veit/auth-server/fastify";
+import { mailSender } from "./accounts.js";
 import { pool } from "./db/client.js";
 import { field, HttpError, parse, toVoice, toVoiceBuffer } from "./http.js";
 import { registerMcpRoutes } from "./mcp.js";
@@ -97,37 +97,22 @@ export function registerAdminRoutes(app: FastifyInstance, prefix: string, auth: 
   const { requireUser, requireAdmin } = auth;
   const base = `${prefix}/admin`;
   const signedIn = { preHandler: requireUser };
-  const admin = { preHandler: requireAdmin };
 
   app.get(`${base}/status`, signedIn, (_req, reply) => toVoice(reply, "/v1/health"));
   app.get(`${base}/voices`, signedIn, (_req, reply) => toVoice(reply, "/internal/voices"));
 
-  const userIdParam = z.string().regex(/^\d+$/);
-  const userIdOf = (req: FastifyRequest) => parse(userIdParam, param(req, "id"));
+  // Accounts with their roles from the central account (list, delete); roles are granted there, not here.
+  const issuer = process.env.SSO_ISSUER;
+  registerFastifyAdminUsers(app, { auth, db: pool, prefix: base, manageUrl: issuer ? zitadelConsoleUrl(issuer) : null, allowDelete: true });
 
-  // Accounts to look at and delete. Admin, password and address live in the central account (sso.ts).
-  app.get(`${base}/users`, admin, async () => ({ users: await listAccounts() }));
-  app.delete(`${base}/users/:id`, admin, async (req, reply) => {
-    const actor = getAuthUser(req);
-    if (!actor) throw new HttpError(401, "auth.unauthenticated");
-    await removeAccount(actor.id, userIdOf(req));
-    return reply.status(204).send();
-  });
-
-  // Test mail with the saved SMTP settings to the signed-in admin (button in the e-mail group).
-  app.post(`${base}/settings/test-mail`, admin, async (req) => {
-    const actor = getAuthUser(req);
-    if (!actor) throw new HttpError(401, "auth.unauthenticated");
-    await sendSmtpTestMail(actor.email);
-    return { ok: true };
-  });
-
-  // GET/PUT /settings and GET /settings/:key/secret (masked list, reveal of a stored password, null deletes a secret).
+  // GET/PUT /settings, GET /settings/:key/secret (masked list, reveal, null deletes a secret) and POST
+  // /settings/test-mail to the signed-in admin.
   registerFastifyAppSettings(app, {
     settings: appSettings,
     keys: ADMIN_SETTING_KEYS,
     prefix: `${base}/settings`,
     guard: requireAdmin,
+    testMail: { sender: mailSender, to: (req) => getAuthUser(req)?.email, appName: "Sprachassistent" },
   });
 
   // ---------------------------------------------------------------- AI providers
