@@ -14,7 +14,9 @@ use crate::assistant::{self, ToolRules};
 use crate::authz::{approval_word, frame_tool_result, truncate, validate_args, Approval, Effect};
 use crate::context::{self, ReplyCut};
 use crate::failure;
-use crate::llm::{model_tool_names, ChatMessage, ChatModel, ToolCall, ToolDef};
+use crate::llm::{
+    model_tool_name, model_tool_names, ChatMessage, ChatModel, Flavor, Provider, ToolCall, ToolDef,
+};
 use crate::phrases::{self, Phrases};
 use crate::runs::{RunGuard, CANCELLED, COMPLETED, FAILED, WAITING};
 use crate::secrets::Secrets;
@@ -327,6 +329,7 @@ async fn resume(
 ) -> TurnResult {
     let offers = tools.list(user_id).await.unwrap_or_default();
     let mut messages = prompt(&store, &device, channel, &offers).await;
+    place_question(&mut messages, &pending.user_text);
     context::attach(&mut messages, &device.context);
     let calls = pending_calls(&pending.pending_tools);
     let results = if word == Approval::Yes {
@@ -334,7 +337,7 @@ async fn resume(
             &tools,
             user_id,
             &offers,
-            calls,
+            calls.clone(),
             channel,
             &say,
             &device.still_busy_phrase,
@@ -342,18 +345,23 @@ async fn resume(
         .await
     } else {
         calls
-            .into_iter()
+            .iter()
+            .cloned()
             .map(|call| (call, "Der Nutzer hat abgelehnt.".to_string()))
             .collect()
     };
-    let aliases = model_tool_names(offers.iter().map(|offer| offer.name.as_str()));
-    for (call, body) in results {
+    let providers = store
+        .providers_for(&device, &secrets)
+        .await
+        .unwrap_or_default();
+    let aliases = tool_aliases(&providers, &offers);
+    messages = approval_turn(messages, calls, &results, &aliases);
+    for (call, body) in &results {
         let label = aliases
             .get(&call.name)
             .map(String::as_str)
             .unwrap_or(&call.name);
-        let framed = frame_tool_result(label, &body);
-        messages.push(ChatMessage::tool_result(&call.id, truncate(&framed, 2000)));
+        let framed = frame_tool_result(label, body);
         let _ = store
             .add_message_meta(
                 device.id,
@@ -385,6 +393,70 @@ async fn reject_pending(store: &Store, device: Uuid, pending_tools: &Value) {
             )
             .await;
     }
+}
+
+/// The question that started the paused run, unless the rebuilt prompt already has it.
+fn place_question(messages: &mut Vec<ChatMessage>, user_text: &str) {
+    let user_text = user_text.trim();
+    if user_text.is_empty() {
+        return;
+    }
+    let present = messages.iter().any(|message| {
+        message.role == "user"
+            && (message.content == user_text || message.content.ends_with(user_text))
+    });
+    if !present {
+        messages.push(ChatMessage::new("user", user_text));
+    }
+}
+
+/// Names the model is allowed to see. Groq rejects `--` and repeated `_`; other providers get
+/// the real name.
+fn tool_aliases(providers: &[Provider], offers: &[ToolOffer]) -> HashMap<String, String> {
+    if providers
+        .iter()
+        .any(|provider| provider.flavor() == Flavor::Groq)
+    {
+        model_tool_names(offers.iter().map(|offer| offer.name.as_str()))
+    } else {
+        offers
+            .iter()
+            .map(|offer| (offer.name.clone(), offer.name.clone()))
+            .collect()
+    }
+}
+
+/// Assistant tool call, then its results. Providers reject a tool row without that call.
+fn approval_turn(
+    mut messages: Vec<ChatMessage>,
+    calls: Vec<ToolCall>,
+    results: &[(ToolCall, String)],
+    aliases: &HashMap<String, String>,
+) -> Vec<ChatMessage> {
+    let shown = calls
+        .into_iter()
+        .map(|mut call| {
+            if let Some(alias) = aliases.get(&call.name) {
+                call.name = alias.clone();
+            }
+            call
+        })
+        .collect();
+    messages.push(ChatMessage {
+        role: "assistant".into(),
+        content: String::new(),
+        tool_call_id: None,
+        tool_calls: shown,
+    });
+    for (call, body) in results {
+        let label = aliases
+            .get(&call.name)
+            .map(String::as_str)
+            .unwrap_or(&call.name);
+        let framed = frame_tool_result(label, body);
+        messages.push(ChatMessage::tool_result(&call.id, truncate(&framed, 2000)));
+    }
+    messages
 }
 
 fn pending_calls(value: &Value) -> Vec<ToolCall> {
@@ -424,7 +496,7 @@ async fn drive(
             return fail(&say, &mut guard, phrases::of(&device.voice).no_answer).await;
         }
     };
-    let aliases = model_tool_names(offers.iter().map(|offer| offer.name.as_str()));
+    let aliases = tool_aliases(&providers, &offers);
     let kinds = Kinds::new(&offers, &aliases);
     // Every enabled tool goes to the model. What a chatbot should not use is switched off in
     // its tool settings, not here.
@@ -902,12 +974,20 @@ fn offer_for<'a>(
     aliases: &HashMap<String, String>,
     called: &str,
 ) -> Option<&'a ToolOffer> {
-    offers.iter().find(|offer| {
-        offer.name == called
-            || aliases
-                .get(&offer.name)
-                .is_some_and(|alias| alias == called)
-    })
+    offers
+        .iter()
+        .find(|offer| {
+            offer.name == called
+                || aliases
+                    .get(&offer.name)
+                    .is_some_and(|alias| alias == called)
+        })
+        // A model that writes the safe form (server_call_tool for server__call_tool) still meets its tool.
+        .or_else(|| {
+            offers
+                .iter()
+                .find(|offer| model_tool_name(&offer.name) == called)
+        })
 }
 
 async fn execute(
@@ -1364,5 +1444,34 @@ mod tests {
         assert_ne!(first, other);
         let with_notes = call_key(r#"{"action":"follow","url":"https://a.de/x","kontext":"neu"}"#);
         assert_eq!(first, with_notes);
+    }
+
+    #[test]
+    fn approval_resume_keeps_the_question_and_the_tool_call() {
+        let call = ToolCall {
+            id: "c1".into(),
+            name: "echo".into(),
+            arguments: "{}".into(),
+            thought_signature: None,
+        };
+        let mut messages = vec![ChatMessage::new("system", "Regeln")];
+        place_question(&mut messages, "Mach das");
+        let aliases = HashMap::new();
+        let resumed = approval_turn(
+            messages,
+            vec![call.clone()],
+            &[(call, "ok".into())],
+            &aliases,
+        );
+        assert_eq!(resumed[1].role, "user");
+        assert_eq!(resumed[1].content, "Mach das");
+        assert_eq!(resumed[2].role, "assistant");
+        assert_eq!(resumed[2].tool_calls[0].name, "echo");
+        assert_eq!(resumed[3].role, "tool");
+        assert_eq!(resumed[3].tool_call_id.as_deref(), Some("c1"));
+
+        let mut again = resumed[..2].to_vec();
+        place_question(&mut again, "Mach das");
+        assert_eq!(again.len(), 2);
     }
 }

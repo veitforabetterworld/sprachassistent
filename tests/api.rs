@@ -834,6 +834,13 @@ async fn confirmation_runs_only_after_yes() {
     assert_eq!(yes["status"], "completed");
     assert_eq!(*tools.calls.lock().unwrap(), 1);
     let framed = s.llm.seen.lock().unwrap().last().unwrap().1.clone();
+    let tool_at = framed.iter().position(|m| m.role == "tool").unwrap();
+    assert!(tool_at > 0);
+    assert_eq!(framed[tool_at - 1].role, "assistant");
+    assert!(!framed[tool_at - 1].tool_calls.is_empty());
+    assert!(framed
+        .iter()
+        .any(|m| m.role == "user" && m.content.contains("Mach das")));
     assert!(framed
         .iter()
         .any(|m| m.role == "tool" && m.content.contains("[tool_result")));
@@ -864,7 +871,7 @@ async fn confirmation_no_and_other_do_not_run_the_tool() {
     s.llm.push(tool_turn(true, ""));
     chat(&s, device, "Noch einmal").await;
     s.llm.push(tool_turn(false, "Neue Frage."));
-    let other = chat(&s, device, "Was gibt es zu essen").await;
+    let other = chat(&s, device, "ja, aber das andere Licht").await;
     assert_eq!(other["reply"], "Neue Frage.");
     assert_eq!(*tools.calls.lock().unwrap(), 0);
     let waiting: i64 = sqlx::query_scalar(

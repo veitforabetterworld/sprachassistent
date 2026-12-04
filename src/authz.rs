@@ -132,39 +132,87 @@ fn normalize(text: &str) -> String {
         .to_lowercase()
 }
 
-/// Required keys and JSON types. Extra fields are left for the tool to reject.
+/// Arguments against the tool's JSON schema. The error names the field and the expected type
+/// so the model can call again.
 pub fn validate_args(schema: &Value, args: &Value) -> Result<(), String> {
-    let obj = args
-        .as_object()
-        .ok_or_else(|| "Argumente müssen ein Objekt sein".to_string())?;
-    if let Some(required) = schema.get("required").and_then(|v| v.as_array()) {
-        for key in required {
-            let Some(name) = key.as_str() else { continue };
-            if !name.is_empty() && !obj.contains_key(name) {
-                return Err(format!("Pflichtfeld {name} fehlt"));
+    validate_value(schema, args, "Argumente")
+}
+
+fn validate_value(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
+    if !schema.is_object() {
+        return Ok(());
+    }
+    let types = schema_types(schema);
+    if !types.is_empty() && !types.iter().any(|ty| type_ok(ty, value)) {
+        return Err(format!(
+            "{path} hat den falschen Typ, erwartet {}",
+            types.join(" oder ")
+        ));
+    }
+    if let Some(allowed) = schema.get("enum").and_then(Value::as_array) {
+        if !allowed.iter().any(|item| item == value) {
+            return Err(format!("{path} muss einer der erlaubten Werte sein"));
+        }
+    }
+    if value.is_object() {
+        let obj = value.as_object().expect("object");
+        if let Some(required) = schema.get("required").and_then(Value::as_array) {
+            for key in required {
+                let Some(name) = key.as_str() else { continue };
+                if !name.is_empty() && !obj.contains_key(name) {
+                    return Err(format!("Pflichtfeld {name} fehlt"));
+                }
+            }
+        }
+        let props = schema.get("properties").and_then(Value::as_object);
+        if schema.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
+            for key in obj.keys() {
+                if props.is_none_or(|props| !props.contains_key(key)) {
+                    return Err(format!("{path}.{key} ist nicht erlaubt"));
+                }
+            }
+        }
+        if let Some(props) = props {
+            for (key, spec) in props {
+                let Some(child) = obj.get(key) else { continue };
+                let child_path = if path == "Argumente" {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
+                validate_value(spec, child, &child_path)?;
             }
         }
     }
-    if let Some(props) = schema.get("properties").and_then(|v| v.as_object()) {
-        for (key, spec) in props {
-            let Some(val) = obj.get(key) else { continue };
-            let Some(ty) = spec.get("type").and_then(|t| t.as_str()) else {
-                continue;
-            };
-            let ok = match ty {
-                "string" => val.is_string(),
-                "number" | "integer" => val.is_number(),
-                "boolean" => val.is_boolean(),
-                "object" => val.is_object(),
-                "array" => val.is_array(),
-                _ => true,
-            };
-            if !ok {
-                return Err(format!("{key} hat den falschen Typ"));
+    if let Some(items) = value.as_array() {
+        if let Some(item_schema) = schema.get("items") {
+            for (index, item) in items.iter().enumerate() {
+                validate_value(item_schema, item, &format!("{path}[{index}]"))?;
             }
         }
     }
     Ok(())
+}
+
+fn schema_types(schema: &Value) -> Vec<&str> {
+    match schema.get("type") {
+        Some(Value::String(ty)) => vec![ty.as_str()],
+        Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn type_ok(ty: &str, value: &Value) -> bool {
+    match ty {
+        "string" => value.is_string(),
+        "number" => value.is_number(),
+        "integer" => value.as_i64().is_some() || value.as_u64().is_some(),
+        "boolean" => value.is_boolean(),
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "null" => value.is_null(),
+        _ => true,
+    }
 }
 
 /// Tool output is data. The fence is stored with the message so the next turn still sees it.
@@ -244,8 +292,45 @@ mod tests {
     fn schema_requires_fields_and_types() {
         let schema = json!({"type":"object","required":["q"],"properties":{"q":{"type":"string"}}});
         assert!(validate_args(&schema, &json!({})).is_err());
-        assert!(validate_args(&schema, &json!({"q": 1})).is_err());
+        let wrong = validate_args(&schema, &json!({"q": 1})).unwrap_err();
+        assert!(wrong.contains("q"));
+        assert!(wrong.contains("string"));
         assert!(validate_args(&schema, &json!({"q": "wetter"})).is_ok());
+    }
+
+    #[test]
+    fn schema_checks_enum_integer_nesting_and_extra_fields() {
+        let schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["area"],
+            "properties": {
+                "count": {"type": "integer"},
+                "area": {"type": ["string", "null"]},
+                "mode": {"enum": ["on", "off"]},
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "filter": {
+                    "type": "object",
+                    "properties": {"room": {"type": "string"}}
+                }
+            }
+        });
+        assert!(validate_args(
+            &schema,
+            &json!({"area": "Küche", "count": 2, "mode": "on", "ids": ["a"]})
+        )
+        .is_ok());
+        assert!(validate_args(&schema, &json!({"area": null})).is_ok());
+        let fraction = validate_args(&schema, &json!({"area": "Küche", "count": 1.5})).unwrap_err();
+        assert!(fraction.contains("count"));
+        assert!(fraction.contains("integer"));
+        assert!(validate_args(&schema, &json!({"area": "Küche", "mode": "maybe"})).is_err());
+        assert!(validate_args(&schema, &json!({"area": "Küche", "ids": [1]})).is_err());
+        let nested =
+            validate_args(&schema, &json!({"area": "Küche", "filter": {"room": 1}})).unwrap_err();
+        assert!(nested.contains("filter.room"));
+        assert!(nested.contains("string"));
+        assert!(validate_args(&schema, &json!({"area": "Küche", "extra": true})).is_err());
     }
 
     #[test]
