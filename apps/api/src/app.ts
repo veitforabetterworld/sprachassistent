@@ -4,10 +4,12 @@ import { registerFastifyApiKeys } from "@veit/api-keys/fastify";
 import { getAuthUser, registerFastifyAuth } from "@veit/auth-server/fastify";
 import { checkDatabase } from "@veit/db";
 import { createApp as createVeitApp, registerHealthRoutes } from "@veit/node-server";
-import { AUTH_COOKIE, apiKeyService, authService, extendUser, verificationRequired } from "./accounts.js";
+import { AUTH_COOKIE, apiKeyService, authService } from "./accounts.js";
 import { registerAdminRoutes } from "./admin.js";
 import { pool } from "./db/client.js";
+import { env } from "./env.js";
 import { registerBodyParsers, registerErrorHandlers } from "./http.js";
+import { registerSso } from "./sso.js";
 
 /**
  * Web API of the admin area. nginx sends /v1/talk and /v1/health to the Rust voice server and everything else
@@ -42,15 +44,15 @@ export async function createApp(): Promise<FastifyInstance> {
   app.get(`${PREFIX}/ready`, async () => ({ ok: true }));
   registerHealthRoutes(app, { serviceName: "sprachassistent-web", prefix: PREFIX, checks: { db: () => checkDatabase(pool) } });
 
-  // Session cookie spa_session, resolved on every request (getAuthUser). While verification is on, an account that
-  // has to confirm its address can only sign in, out and confirm (the framework answers auth.email_not_verified).
+  // Session cookie spa_session, resolved on every request (getAuthUser). Accounts come from the central account
+  // (sso.ts); the local account routes (register, password, MFA) only as emergency login with LOCAL_LOGIN=1.
   const auth = registerFastifyAuth(app, {
     service: authService,
     cookieName: AUTH_COOKIE,
     prefix: PREFIX,
-    extendUser,
-    requireVerifiedEmail: verificationRequired,
+    localLogin: process.env.LOCAL_LOGIN === "1",
   });
+  registerSso(app, auth, PREFIX, env.publicUrl);
 
   // GET/POST/PATCH/DELETE /v1/me/api-keys. The voice server checks the keys itself, so no request is resolved here.
   registerFastifyApiKeys(app, {

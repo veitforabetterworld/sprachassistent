@@ -1,22 +1,15 @@
-import { useMemo } from "react";
-import { Link } from "react-router-dom";
-import { ForgotPasswordForm, LoginForm, RegisterForm, ResetPasswordForm, VerifyEmailView, veitAuthErrorText, veitAuthT } from "@veit/react-auth";
-import { VeitSettingsToggleRow } from "@veit/react-controls";
-import { authClient, useAccount, type AccountUser } from "../api";
+import { useEffect, useMemo } from "react";
+import { VeitSsoLogin, veitAuthT } from "@veit/react-auth";
+import { AppShell, VeitSpinner } from "@veit/react-controls";
+import { ACCOUNT_URL, API_BASE, authClient } from "../api";
 import { useI18n } from "../i18n/I18nProvider";
-import { linkClass, LocaleSwitch } from "./Layout";
+import { LocaleSwitch } from "./Layout";
 
-/** Pages around the account forms of @veit/react-auth; texts come from the framework, links and brand from here. */
-
-const AFTER_LOGIN = "/chatbots";
-
-function useAuthTexts() {
-  const { locale } = useI18n();
-  return useMemo(() => {
-    const t = veitAuthT(locale);
-    return { t, parseError: (error: unknown) => veitAuthErrorText(error, t) };
-  }, [locale]);
-}
+/**
+ * Sign-in through the central account (single sign-on, @veit/oidc-client in apps/api): the page goes straight on and
+ * only stays after a refused sign-in (?sso_error=, e.g. no_access without the role `user`). Register, forgotten
+ * password and e-mail confirmation live in the central account.
+ */
 
 function Brand() {
   const { t } = useI18n();
@@ -28,99 +21,28 @@ function Brand() {
   );
 }
 
-function FooterLink({ to, label }: { to: string; label: string }) {
-  return (
-    <p className="mt-4 text-center text-sm">
-      <Link to={to} className={linkClass}>
-        {label}
-      </Link>
-    </p>
-  );
-}
-
 export function LoginPage() {
-  const { t, parseError } = useAuthTexts();
+  const { locale } = useI18n();
+  const t = useMemo(() => veitAuthT(locale), [locale]);
   return (
-    <LoginForm<AccountUser>
-      t={t}
-      parseError={parseError}
-      afterLoginPath={AFTER_LOGIN}
-      onSendMfaEmailCode={async (token) => {
-        const result = await authClient.sendLoginMfaEmailCode!(token);
-        return t(result.messageKey ?? "auth.mfa_email_sent");
-      }}
-      renderLogo={() => <Brand />}
-      renderFooter={() => (
-        <>
-          <FooterLink to="/passwort-vergessen" label={t("auth.forgot_password")} />
-          <FooterLink to="/registrieren" label={t("auth.register")} />
-        </>
-      )}
-    />
+    <AppShell variant="center">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <Brand />
+        <VeitSsoLogin loginUrl={`${API_BASE}/auth/login`} t={t} className="flex flex-col gap-4" />
+      </div>
+    </AppShell>
   );
 }
 
-export function RegisterPage() {
-  const { t, parseError } = useAuthTexts();
-  const { t: tr } = useI18n();
+/** Old links (register, forgotten password, reset mails): on to the central account or its registration. */
+export function AccountRedirect({ register = false }: { register?: boolean }) {
+  const { t } = useI18n();
+  useEffect(() => {
+    window.location.replace(register ? `${authClient.loginUrl("/")}&prompt=create` : ACCOUNT_URL);
+  }, [register]);
   return (
-    <RegisterForm<AccountUser>
-      t={t}
-      parseError={parseError}
-      afterRegisterPath={AFTER_LOGIN}
-      onSuggestPassword={() => authClient.suggestPassword()}
-      renderLogo={() => <Brand />}
-      renderPrivacyConsent={(checked, onCheckedChange) => (
-        <VeitSettingsToggleRow variant="embed" label={tr("privacyConsent")} checked={checked} onCheckedChange={onCheckedChange} />
-      )}
-      renderFooter={() => <FooterLink to="/anmelden" label={tr("haveAccount")} />}
-    />
-  );
-}
-
-export function ForgotPasswordPage() {
-  const { t, parseError } = useAuthTexts();
-  const { t: tr } = useI18n();
-  return (
-    <ForgotPasswordForm<AccountUser>
-      t={t}
-      parseError={parseError}
-      onRequestReset={(email) => authClient.requestPasswordReset!(email)}
-      renderLogo={() => <Brand />}
-      renderFooter={() => <FooterLink to="/anmelden" label={tr("backToLogin")} />}
-    />
-  );
-}
-
-export function ResetPasswordPage() {
-  const { t, parseError } = useAuthTexts();
-  return (
-    <ResetPasswordForm
-      t={t}
-      parseError={parseError}
-      onConfirmReset={(token, password) => authClient.confirmPasswordReset!(token, password)}
-      renderLogo={() => <Brand />}
-    />
-  );
-}
-
-export function VerifyEmailPage() {
-  const { t } = useAuthTexts();
-  const { t: tr } = useI18n();
-  const { user, refreshUser } = useAccount();
-  return (
-    <VerifyEmailView
-      t={t}
-      onVerify={async (token) => {
-        await authClient.verifyEmail(token);
-        await refreshUser();
-      }}
-      renderLogo={() => <Brand />}
-      renderAction={() => (
-        <Link to={user ? "/konto" : "/anmelden"} className={linkClass}>
-          {user ? tr("toAccount") : tr("toLogin")}
-        </Link>
-      )}
-    />
+    <AppShell variant="center">
+      <VeitSpinner size="lg" label={t("loading")} />
+    </AppShell>
   );
 }

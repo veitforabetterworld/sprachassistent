@@ -59,7 +59,8 @@ install -d -m 700 "$STATE/keys"
 KEY="ci-hauptschluessel-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf '%s\n' "$KEY" >"$STATE/keys/master.key"
 chmod 600 "$STATE/keys/master.key"
-printf 'SEARXNG_SECRET=ci-searxng-geheim\n' >"$STATE/env"
+SSO_SECRET="ci-sso-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+printf 'SEARXNG_SECRET=ci-searxng-geheim\nSSO_CLIENT_ID=sprachassistent-ci\nSSO_CLIENT_SECRET=%s\n' "$SSO_SECRET" >"$STATE/env"
 chmod 600 "$STATE/env"
 
 echo "== Archiv (wie reusable-deploy.yml mit den Ausschlüssen aus deploy.yml)"
@@ -101,13 +102,13 @@ pm2 jlist | node -e '
       if (!p || p.pm2_env.status !== "online") { console.error(name, "nicht online"); process.exit(1); }
       if (!String(p.pm2_env.pm_cwd).startsWith(process.argv[1])) { console.error(name, "nicht aus dem Release"); process.exit(2); }
       const env = JSON.stringify(p.pm2_env);
-      if (env.includes("postgres:postgres") || env.includes(process.argv[2]) || env.includes("ci-searxng-geheim")) {
+      if (env.includes("postgres:postgres") || env.includes(process.argv[2]) || env.includes(process.argv[3]) || env.includes("ci-searxng-geheim")) {
         console.error(name, "Geheimnis in der pm2-Env"); process.exit(3);
       }
     }
     const dev = all.find((x) => x.name === "sprachassistent-ci-dev-web");
     if (!dev || dev.pm2_env.status !== "online") { console.error("längere Instanz gelöscht"); process.exit(4); }
-  });' "$STATE/" "$KEY" || fail "pm2-Prozesse (Exit $?)"
+  });' "$STATE/" "$KEY" "$SSO_SECRET" || fail "pm2-Prozesse (Exit $?)"
 [ "$(readlink "$WORK/www/sprachassistent-ci")" = "$STATE/current/apps/web/dist" ] || fail "WEB_ROOT ist kein Symlink auf current"
 [ -f "$WORK/www/sprachassistent-ci/index.html" ] || fail "Adminbereich fehlt unter WEB_ROOT"
 [ "$(readlink "$STATE/current/models")" = "$STATE/models" ] || fail "models/ ist kein Link nach STATE_DIR"
@@ -115,6 +116,12 @@ ls -d "$WORK"/backups/*/ >/dev/null 2>&1 || fail "keine Sicherung vor der Migrat
 curl -fsS "http://127.0.0.1:$WEB/v1/ready" | grep -q '"ok":true' || fail "Web-API /v1/ready"
 curl -fsS "http://127.0.0.1:$WEB/v1/health/ready" | grep -q '"db":{"ok":true}' || fail "Web-API /v1/health/ready ohne Datenbank"
 curl -fsS "http://127.0.0.1:$VOICE/v1/health" | grep -q '"db":true' || fail "Sprachserver /v1/health ohne Datenbank"
+# Anmeldung nur über das zentrale Konto: lokal 403, /v1/auth/login leitet zum IdP (503, solange er nicht erreichbar ist).
+CODE="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d '{"email":"ci@sa-ci.invalid","password":"egal-egal-egal"}' "http://127.0.0.1:$WEB/v1/auth/login")"
+[ "$CODE" = 403 ] || fail "lokale Anmeldung ist nicht gesperrt ($CODE)"
+LOGIN="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$WEB/v1/auth/login?next=/")"
+case "$LOGIN" in 302|503) ;; *) fail "SSO-Login fehlt ($LOGIN)" ;; esac
 # Die Web-API spricht den Sprachserver auf PORT_VOICE an (Instanz-Datei), nicht auf 3020.
 ss -ltnH | awk '{print $4}' | grep -E ":($VOICE|$WEB)\$" | grep -vE '^(127\.0\.0\.1|\[::1\]):' && fail "lauscht nicht nur auf 127.0.0.1"
 psql -X -At "$DATABASE_URL" -c "SELECT count(*) FROM drizzle.__drizzle_migrations" | grep -qx 1 || fail "Baseline nicht verbucht"

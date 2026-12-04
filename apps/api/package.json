@@ -22,6 +22,7 @@
     "@veit/auth-server": "workspace:*",
     "@veit/db": "workspace:*",
     "@veit/node-server": "workspace:*",
+    "@veit/oidc-client": "workspace:*",
     "@veit/secret-box": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.2.1",

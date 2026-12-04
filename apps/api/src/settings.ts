@@ -8,7 +8,7 @@ export const INTERNAL_SECRETS = ["api_key_pepper", "api_key_secret", "auth_mfa_k
 /** Shown masked in the admin area; an admin can reveal them, an empty value on save keeps them. */
 export const ADMIN_SECRETS = ["smtp_password", "google_oauth_client_secret"] as const;
 
-/** What the admin area lists and may change. account_verification has its own route on the users page. */
+/** What the admin area lists and may change. */
 export const ADMIN_SETTING_KEYS = [
   ...Object.values(DEFAULT_SMTP_SETTING_KEYS),
   "google_oauth_client_id",

@@ -13,6 +13,8 @@ import { prepareTestDatabase, startTestServer, type TestServer } from "./test-se
  * before the move from Express to Fastify and green against both.
  *
  * Where the two differ on purpose (body of a broken JSON request, unknown routes), only the status is checked.
+ * Accounts sign in here through the emergency login (LOCAL_LOGIN=1); without it the local account routes are closed
+ * (accounts come from the central account, sso.ts).
  */
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -90,9 +92,10 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     process.env.CREDENTIALS_KEY ??= "test-credentials-key-0123456789abcdef";
     voice = await fakeVoice();
     process.env.VOICE_URL = voice.url;
+    process.env.LOCAL_LOGIN = "1";
+    for (const key of ["SSO_ISSUER", "SSO_CLIENT_ID", "SSO_CLIENT_SECRET"]) delete process.env[key];
     pool = await prepareTestDatabase();
     await pool.query(`DELETE FROM users WHERE email LIKE $1`, [`%@${DOMAIN}`]);
-    await pool.query(`UPDATE app_settings SET value = '0' WHERE key = 'account_verification'`);
     const hash = await bcrypt.hash(password, 4);
     for (const name of ["admin", "member", "fresh"]) {
       const row = await pool.query<{ id: string }>(
@@ -109,7 +112,6 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
 
   after(async () => {
     await pool.query(`DELETE FROM users WHERE email LIKE $1`, [`%@${DOMAIN}`]);
-    await pool.query(`UPDATE app_settings SET value = '0' WHERE key = 'account_verification'`);
     await pool.query(`UPDATE app_settings SET value = '' WHERE key = 'smtp_host'`);
     await server.close();
     await pool.end();
@@ -167,11 +169,10 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     assert.match(cookie, /HttpOnly/i);
     assert.match(cookie, /SameSite=Lax/i);
     assert.match(cookie, /Path=\//);
-    const body = (await res.json()) as { mfa_required: boolean; user: { email: string; is_admin: boolean; verification_required: boolean } };
+    const body = (await res.json()) as { mfa_required: boolean; user: { email: string; is_admin: boolean } };
     assert.equal(body.mfa_required, false);
     assert.equal(body.user.email, `member@${DOMAIN}`);
     assert.equal(body.user.is_admin, false);
-    assert.equal(body.user.verification_required, false);
 
     const session = cookie.split(";")[0];
     const me = (await (await call("/v1/me", { cookie: session })).json()) as { is_admin: boolean; email: string };
@@ -194,25 +195,32 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     assert.deepEqual(await unauth.json(), { error: "auth.unauthenticated", code: "auth.unauthenticated" });
   });
 
-  it("holds back unverified accounts while verification is on", async () => {
+  it("keeps the local account routes closed without LOCAL_LOGIN", async () => {
+    delete process.env.LOCAL_LOGIN;
+    const closed = await startTestServer();
+    try {
+      const post = (path: string, body: unknown) =>
+        fetch(`${closed.base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const login = await post("/v1/auth/login", { email: `member@${DOMAIN}`, password });
+      assert.equal(login.status, 403);
+      assert.equal(((await login.json()) as { code: string }).code, "auth.sso_only");
+      const register = await post("/v1/auth/register", { email: `zu@${DOMAIN}`, password, first_name: "Zu", last_name: "Konto" });
+      assert.equal(register.status, 403);
+      // Without SSO_* there is no sign-in through the central account either.
+      assert.equal((await fetch(`${closed.base}/v1/auth/login`, { redirect: "manual" })).status, 404);
+      // A session stays valid.
+      const me = await fetch(`${closed.base}/v1/me`, { headers: { Cookie: memberCookie } });
+      assert.equal(me.status, 200);
+    } finally {
+      process.env.LOCAL_LOGIN = "1";
+      await closed.close();
+    }
+  });
+
+  it("does not hold back unverified accounts", async () => {
     const fresh = await login("fresh");
     assert.equal((await call("/v1/admin/devices", { cookie: fresh })).status, 200);
-    await pool.query(`UPDATE app_settings SET value = '1' WHERE key = 'account_verification'`);
-    try {
-      const blocked = await call("/v1/admin/devices", { cookie: fresh });
-      assert.equal(blocked.status, 403);
-      assert.deepEqual(await blocked.json(), { error: "auth.email_not_verified", code: "auth.email_not_verified" });
-      assert.equal((await call("/v1/me", { cookie: fresh })).status, 403);
-      assert.equal((await call("/v1/me/api-keys", { cookie: fresh })).status, 403);
-      const session = (await (await call("/v1/auth/session", { cookie: fresh })).json()) as { user: { verification_required: boolean } };
-      assert.equal(session.user.verification_required, true);
-      assert.equal((await call("/v1/ready")).status, 200);
-      assert.equal((await call("/v1/admin/devices", { cookie: memberCookie })).status, 200);
-      assert.equal((await call("/v1/admin/devices")).status, 401);
-      assert.equal((await call("/v1/auth/logout", { method: "POST", cookie: fresh })).status, 200);
-    } finally {
-      await pool.query(`UPDATE app_settings SET value = '0' WHERE key = 'account_verification'`);
-    }
+    assert.equal((await call("/v1/auth/logout", { method: "POST", cookie: fresh })).status, 200);
   });
 
   it("guards the admin area", async () => {
@@ -248,12 +256,11 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     assert.equal((await admin("/providers/kein-uuid", { method: "PUT", body: json({}) })).status, 400);
   });
 
-  it("manages users and verification as admin", async () => {
+  it("lists and deletes users as admin", async () => {
     const list = (await (await admin("/users")).json()) as {
       users: Array<{ id: string; email: string; is_admin: boolean; email_verified_at: string | null; created_at: string }>;
-      verification_required: boolean;
     };
-    assert.equal(list.verification_required, false);
+    assert.deepEqual(Object.keys(list).sort(), ["users"]);
     const fresh = list.users.find((u) => u.email === `fresh@${DOMAIN}`);
     assert.ok(fresh);
     assert.equal(typeof fresh.id, "string");
@@ -261,20 +268,11 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     assert.match(fresh.created_at, /^\d{4}-\d\d-\d\dT/);
     assert.deepEqual(Object.keys(fresh).sort(), ["created_at", "email", "email_verified_at", "first_name", "id", "is_admin", "last_name"]);
 
-    const bad = await admin("/users/verification", { method: "PUT", body: json({ enabled: "ja" }) });
-    assert.equal(bad.status, 400);
-    assert.deepEqual(((await bad.json()) as { fields: string[] }).fields, ["enabled"]);
-    const on = await admin("/users/verification", { method: "PUT", body: json({ enabled: true }) });
-    assert.deepEqual(await on.json(), { verification_required: true });
-    const off = await admin("/users/verification", { method: "PUT", body: json({ enabled: false }) });
-    assert.deepEqual(await off.json(), { verification_required: false });
-
-    const approved = (await (await admin(`/users/${ids.fresh}/approve`, { method: "POST" })).json()) as { email_verified_at: string };
-    assert.match(approved.email_verified_at, /^\d{4}-/);
-    const missing = await admin("/users/999999999/approve", { method: "POST" });
-    assert.equal(missing.status, 404);
-    assert.deepEqual(await missing.json(), { code: "auth.user_not_found" });
-    assert.equal((await admin("/users/abc/approve", { method: "POST" })).status, 400);
+    // Admin, password and address live in the central account.
+    assert.equal((await admin("/users/verification", { method: "PUT", body: json({ enabled: true }) })).status, 404);
+    for (const path of ["approve", "password-reset"]) {
+      assert.equal((await admin(`/users/${ids.fresh}/${path}`, { method: "POST" })).status, 404, path);
+    }
 
     const self = await admin(`/users/${ids.admin}`, { method: "DELETE" });
     assert.equal(self.status, 400);

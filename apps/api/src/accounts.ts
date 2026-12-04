@@ -1,5 +1,4 @@
-import type { FastifyRequest } from "fastify";
-import { AuthService, isAuthError, type AuthMailer, type RequestInfo, type UserId } from "@veit/auth-server";
+import { AuthService, isAuthError, type UserId } from "@veit/auth-server";
 import { createPgAuthStore } from "@veit/auth-server/pg";
 import { createSmtpMailer, createSmtpSender, germanMailTexts } from "@veit/auth-server/smtp";
 import { smtpSettingsFromAppSettings } from "@veit/app-settings/smtp";
@@ -14,7 +13,9 @@ import { appSettings } from "./settings.js";
 /**
  * Accounts (veit-framework: @veit/auth-server, @veit/api-keys).
  *
- * Admins sign in with a session cookie. An API key belongs to one chatbot of its owner. The stored
+ * Accounts come from the central account (sso.ts): name, e-mail, picture and users.is_admin (project role `admin`)
+ * follow it on every login, and a session cookie keeps the user signed in. Register, password and mails exist here
+ * only for the emergency login (LOCAL_LOGIN=1). An API key belongs to one chatbot of its owner. The stored
  * permission is fixed; the voice server checks the key against user_api_keys.
  */
 
@@ -30,15 +31,6 @@ export async function ensureAccountSecrets(): Promise<void> {
   mfaKey = await appSettings.ensureGenerated("auth_mfa_key");
   pepper = await appSettings.ensureGenerated("api_key_pepper");
   keySecret = await appSettings.ensureGenerated("api_key_secret");
-}
-
-/** On: a new account must confirm its address before it can use the app. Off when no SMTP is set up. */
-export async function verificationRequired(): Promise<boolean> {
-  return (await appSettings.get("account_verification")) === "1";
-}
-
-export async function setVerificationRequired(on: boolean): Promise<void> {
-  await appSettings.set("account_verification", on ? "1" : "0");
 }
 
 const smtpSettings = smtpSettingsFromAppSettings(appSettings);
@@ -62,27 +54,18 @@ export async function sendSmtpTestMail(to: string): Promise<void> {
     throw new HttpError(502, "settings.test_mail_failed", error instanceof Error ? error.message : String(error));
   }
 }
-const mailer: AuthMailer = {
-  ...smtpMailer,
-  sendVerification: async (input) => {
-    if (!(await verificationRequired())) return;
-    await smtpMailer.sendVerification(input);
-  },
-};
-
 export const authService = new AuthService({
   store: createPgAuthStore(pool),
-  mailer,
+  // Accounts made in the emergency login count as confirmed (afterRegister): no confirmation mail.
+  mailer: { ...smtpMailer, sendVerification: async () => {} },
   secretBox: createSecretBox({ key: () => mfaKey, context: MFA_TOTP_CONTEXT }),
   totpIssuer: "Sprachassistent",
   // Pages of apps/web.
   verifyEmailUrl: (token, origin) => `${origin}/e-mail-bestaetigen?token=${encodeURIComponent(token)}`,
   resetPasswordUrl: (token, origin) => `${origin}/passwort-neu?token=${encodeURIComponent(token)}`,
-  // First setup: the first account becomes admin without waiting for a mail (SMTP is set in the admin area).
-  firstAccountIsAdmin: true,
-  // Without the verification setting an account counts as confirmed right away.
+  // Emergency login (LOCAL_LOGIN=1): an account made here counts as confirmed right away. Nobody becomes admin here;
+  // admin is who has the role `admin` in the central account.
   afterRegister: async (userId) => {
-    if (await verificationRequired()) return;
     await pool.query(
       `UPDATE users SET email_verified_at = NOW(), email_verification_token = NULL, email_verification_expires_at = NULL WHERE id = $1`,
       [userId],
@@ -95,11 +78,8 @@ export const authService = new AuthService({
   },
 });
 
-/** For registerFastifyAuth (app.ts): session cookie and the fields of GET /me and the login answers. */
+/** For registerFastifyAuth (app.ts): the session cookie. */
 export const AUTH_COOKIE = "spa_session";
-export const extendUser = async () => ({
-  verification_required: await verificationRequired(),
-});
 
 export type AccountRow = {
   id: string;
@@ -118,17 +98,6 @@ export async function listAccounts(): Promise<AccountRow[]> {
   return result.rows;
 }
 
-export async function approveAccount(id: string): Promise<AccountRow> {
-  const result = await pool.query<AccountRow>(
-    `UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()),
-       email_verification_token = NULL, email_verification_expires_at = NULL
-     WHERE id = $1 RETURNING ${ACCOUNT_COLUMNS}`,
-    [id],
-  );
-  if (!result.rows[0]) throw new HttpError(404, "auth.user_not_found");
-  return result.rows[0];
-}
-
 export async function removeAccount(actorId: UserId, targetId: string): Promise<void> {
   if (String(actorId) === targetId) throw new HttpError(400, "account.delete_self");
   const exists = await pool.query(`SELECT 1 FROM users WHERE id = $1`, [targetId]);
@@ -140,29 +109,6 @@ export async function removeAccount(actorId: UserId, targetId: string): Promise<
       throw new HttpError(400, "auth.last_admin");
     }
     throw error;
-  }
-}
-
-function firstHeader(req: FastifyRequest, name: string): string {
-  const value = req.headers[name];
-  return String(Array.isArray(value) ? value[0] : (value ?? "")).split(",")[0].trim();
-}
-
-/** Like @veit/auth-server: origin of the web app from X-Forwarded-Proto/-Host (nginx), for the link in the mail. */
-function requestInfo(req: FastifyRequest): RequestInfo {
-  const proto = req.protocol === "https" || firstHeader(req, "x-forwarded-proto") === "https" ? "https" : "http";
-  const host = firstHeader(req, "x-forwarded-host") || firstHeader(req, "host") || "localhost";
-  return { ip: req.ip ?? null, userAgent: firstHeader(req, "user-agent") || null, origin: `${proto}://${host}`, deviceName: null };
-}
-
-export async function sendResetLink(targetId: string, req: FastifyRequest): Promise<void> {
-  const row = await pool.query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [targetId]);
-  if (!row.rows[0]) throw new HttpError(404, "auth.user_not_found");
-  try {
-    await authService.requestPasswordReset(row.rows[0].email, requestInfo(req));
-  } catch (error) {
-    if (!isAuthError(error)) throw error;
-    throw new HttpError(error.status, error.code);
   }
 }
 

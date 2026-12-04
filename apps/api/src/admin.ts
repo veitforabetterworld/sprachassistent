@@ -2,15 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { registerFastifyAppSettings } from "@veit/app-settings/fastify";
 import { getAuthUser, type FastifyAuth } from "@veit/auth-server/fastify";
-import {
-  approveAccount,
-  listAccounts,
-  removeAccount,
-  sendResetLink,
-  sendSmtpTestMail,
-  setVerificationRequired,
-  verificationRequired,
-} from "./accounts.js";
+import { listAccounts, removeAccount, sendSmtpTestMail } from "./accounts.js";
 import { pool } from "./db/client.js";
 import { field, HttpError, parse, toVoice, toVoiceBuffer } from "./http.js";
 import { registerMcpRoutes } from "./mcp.js";
@@ -113,20 +105,8 @@ export function registerAdminRoutes(app: FastifyInstance, prefix: string, auth: 
   const userIdParam = z.string().regex(/^\d+$/);
   const userIdOf = (req: FastifyRequest) => parse(userIdParam, param(req, "id"));
 
-  app.get(`${base}/users`, admin, async () => ({
-    users: await listAccounts(),
-    verification_required: await verificationRequired(),
-  }));
-  app.put(`${base}/users/verification`, admin, async (req) => {
-    const body = parse(z.object({ enabled: z.boolean() }), req.body);
-    await setVerificationRequired(body.enabled);
-    return { verification_required: await verificationRequired() };
-  });
-  app.post(`${base}/users/:id/approve`, admin, async (req) => approveAccount(userIdOf(req)));
-  app.post(`${base}/users/:id/password-reset`, admin, async (req) => {
-    await sendResetLink(userIdOf(req), req);
-    return { ok: true };
-  });
+  // Accounts to look at and delete. Admin, password and address live in the central account (sso.ts).
+  app.get(`${base}/users`, admin, async () => ({ users: await listAccounts() }));
   app.delete(`${base}/users/:id`, admin, async (req, reply) => {
     const actor = getAuthUser(req);
     if (!actor) throw new HttpError(401, "auth.unauthenticated");
