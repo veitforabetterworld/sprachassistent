@@ -1,12 +1,11 @@
-import { useNavigate } from "react-router-dom";
-import { VeitAccountSettings, veitAccountTexts } from "@veit/react-account";
+import { VeitSsoAccountSettings, veitAccountTexts } from "@veit/react-account";
 import { veitAuthErrorText, veitAuthT } from "@veit/react-auth";
 import { VeitPage } from "@veit/react-controls";
-import { accountClient, authClient, useAccount } from "../api";
+import { ACCOUNT_URL, accountClient, useAccount } from "../api";
 import { useI18n } from "../i18n/I18nProvider";
 import { SignedIn } from "./admin/AdminLayout";
 
-/** Profile, password, two-factor login and sessions: the account page of the framework. */
+/** Who is signed in, a link to the central account (profile, password, two-factor login, deletion), sessions here. */
 export function AccountPage() {
   return (
     <SignedIn>
@@ -17,29 +16,18 @@ export function AccountPage() {
 
 function AccountSettings() {
   const { locale } = useI18n();
-  const { user, refreshUser } = useAccount();
-  const navigate = useNavigate();
+  const { user } = useAccount();
   const authT = veitAuthT(locale);
   if (!user) return null;
 
   return (
     <VeitPage width="narrow">
-      <VeitAccountSettings
+      <VeitSsoAccountSettings
         client={accountClient}
-        user={{
-          firstName: user.first_name,
-          lastName: user.last_name,
-          email: user.email,
-          emailVerified: user.email_verified_at !== null,
-        }}
+        user={{ firstName: user.first_name, lastName: user.last_name, email: user.email, pictureUrl: user.picture_url }}
         texts={veitAccountTexts[locale]}
         errorText={(error: unknown) => veitAuthErrorText(error, authT)}
-        onUserChanged={() => void refreshUser()}
-        onDeleted={() => {
-          void refreshUser();
-          navigate("/anmelden", { replace: true });
-        }}
-        resendVerification={() => authClient.resendVerification()}
+        manageUrl={ACCOUNT_URL}
       />
     </VeitPage>
   );

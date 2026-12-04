@@ -32,13 +32,16 @@ Auf einem Linux-Rechner oder Pi 5 mit Docker:
 ```bash
 git clone --recursive https://github.com/veitforabetterworld/sprachassistent.git
 cd sprachassistent
-printf 'POSTGRES_PASSWORD=%s\nCREDENTIALS_KEY=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
+printf 'POSTGRES_PASSWORD=%s\nCREDENTIALS_KEY=%s\nLOCAL_LOGIN=1\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
 docker compose up -d --build
 ```
 
+Ohne zentrales Konto (siehe [Konten](#konten)) meldet man sich mit `LOCAL_LOGIN=1` lokal mit Passwort an.
+
 Der erste Start baut alles und lädt die Sprachmodelle (~500 MB), das dauert eine Weile. Danach:
 
-1. `http://<rechner>` öffnen und registrieren; das erste Konto wird Admin.
+1. `http://<rechner>/registrieren` öffnen und ein Konto anlegen. Admin (Benutzer, Einstellungen) wird es nur per SQL:
+   `docker compose exec db psql -U sprachassistent -c "UPDATE users SET is_admin = true WHERE email = '…'"`.
 2. **KI-Modelle:** einen Anbieter eintragen, z. B. Groq oder Gemini (Gratis-Key), und mit dem Test-Button prüfen.
 3. **Chatbots:** einen Chatbot anlegen (Name, Stimme, Persönlichkeit).
 4. **API-Schlüssel:** einen Schlüssel für den Chatbot erzeugen; er kommt in die Firmware.
@@ -112,7 +115,11 @@ deploy/host/         Was der Sprachserver auf dem Host braucht: Modelle, SearXNG
 
 ### Konfiguration
 
-In `.env` (Docker, lokal) stehen nur Datenbank und `CREDENTIALS_KEY` (Vorlage `.env.example`); auf dem Pi stattdessen Instanz-Datei, `STATE_DIR/env` und `STATE_DIR/keys/master.key` (siehe Pi-Betrieb). Alles andere liegt in der Datenbank und wird im Adminbereich gepflegt (Chatbots, API-Schlüssel mit der Berechtigung `device.talk`, Werkzeuge, KI-Modelle, Einstellungen, Benutzer). Das erste Konto wird Admin; danach ist die Registrierung geschlossen.
+In `.env` (Docker, lokal) stehen nur Datenbank und `CREDENTIALS_KEY` (Vorlage `.env.example`); auf dem Pi stattdessen Instanz-Datei, `STATE_DIR/env` und `STATE_DIR/keys/master.key` (siehe Pi-Betrieb). Alles andere liegt in der Datenbank und wird im Adminbereich gepflegt (Chatbots, API-Schlüssel mit der Berechtigung `device.talk`, Werkzeuge, KI-Modelle, Einstellungen, Benutzer).
+
+### Konten
+
+Angemeldet wird über das zentrale Konto auf `account.plenivo.de` (Single Sign-on, `veit-framework/docs/sso.md`; `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, Redirect-URI `<PUBLIC_URL bzw. https://DOMAIN>/v1/auth/callback`). Name, E-Mail, Profilbild, Passwort und Zwei-Faktor verwaltet jede Person dort. Den Sprachassistenten nutzen darf, wer im Projekt „sprachassistent“ die Rolle `user` hat; ohne sie endet die Anmeldung auf `/anmelden?sso_error=no_access`. Admin ist, wer die Rolle `admin` hat; das wird bei jeder Anmeldung übernommen. Die Benutzerseite zeigt die Konten und kann sie löschen. Nur im Notfall (oder beim Self-Hosting ohne zentrales Konto) schaltet `LOCAL_LOGIN=1` die lokale Anmeldung mit Passwort wieder ein; Admin wird man dann nur per SQL. Die ESP-Firmware ist davon nicht betroffen: sie meldet sich mit ihrem API-Schlüssel an.
 
 Die Internetrecherche (`web_research`, Aktionen `news` und `search`) fragt nur das selbstgehostete SearXNG unter `SEARXNG_URL` (JSON-Format an, `deploy/host/searxng/settings.yml`). Ist es nicht erreichbar, meldet das Werkzeug einen Fehler.
 
@@ -180,8 +187,8 @@ Der Pre-Commit-Hook (`pnpm install` richtet ihn ein) und die CI brechen bei Vers
 
 Instanz `sprachassistent` mit `veit-framework/scripts/deploy/release.sh` (Doku: `veit-framework/docs/deploy-release.md`):
 
-- `/etc/veit/sprachassistent/instance.env` (root, 600; Vorlage `deploy/instances/sprachassistent.env.example`): Domain, `PORT_VOICE` (3020, Sprachserver), `PORT_API` (3022, Web-API), `DATABASE_URL` (eigene Rolle), `STATE_DIR`, `WEB_ROOT`.
-- `STATE_DIR` (`/srv/veit/sprachassistent`): `env` (`SEARXNG_SECRET`), `keys/master.key` (Hauptschlüssel, früher `CREDENTIALS_KEY`; Web-API und Sprachserver lesen ihn), `models/` (Sprachmodelle), `searxng/`, `releases/`, `current`.
+- `/etc/veit/sprachassistent/instance.env` (root, 600; Vorlage `deploy/instances/sprachassistent.env.example`): Domain, `PORT_VOICE` (3020, Sprachserver), `PORT_API` (3022, Web-API), `DATABASE_URL` (eigene Rolle), `STATE_DIR`, `WEB_ROOT`, `SSO_ISSUER`.
+- `STATE_DIR` (`/srv/veit/sprachassistent`): `env` (`SEARXNG_SECRET`, `SSO_CLIENT_ID` und `SSO_CLIENT_SECRET` von `veit-konto/scripts/provision.ts`), `keys/master.key` (Hauptschlüssel, früher `CREDENTIALS_KEY`; Web-API und Sprachserver lesen ihn), `models/` (Sprachmodelle), `searxng/`, `releases/`, `current`.
 - Ein Push auf `deploy` (oder `gh workflow run deploy.yml`) baut in GitHub Actions Web-API, Adminbereich und den Sprachserver (Cross-Compile für den Cortex-A76 des Pi 5, `deploy/build/`) und ruft auf dem Pi `release.sh` auf: Release-Ordner, `pnpm install --prod`, Modelle/SearXNG/Chromium (`hook_after_install`), Sicherung, Migration, Umschalten, pm2 (`sprachassistent-voice`, `sprachassistent-web`), Health-Check, sonst Rollback. Gebaut wird auf dem Pi nichts: der Rust-Build mit sherpa-onnx braucht dort viel Zeit und Speicher neben der Produktion von plenivo, und das Artefakt ist in der CI geprüft.
 - nginx-Site aus `deploy/nginx-instance.conf`: `bash veit-framework/scripts/deploy/render-nginx.sh --instance sprachassistent --template deploy/nginx-instance.conf`.
 - GitHub-Environment `production`: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, optional `SSH_KNOWN_HOSTS`.

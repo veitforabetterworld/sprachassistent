@@ -1,5 +1,6 @@
 # Sprachassistent selbst hosten: cp .env.example .env, Werte setzen, docker compose up -d --build
-# Adminbereich auf http://<rechner> (bzw. https://<SITE>), das erste Konto wird Admin.
+# Adminbereich auf http://<rechner> (bzw. https://<SITE>). Anmeldung ueber ein zentrales Konto (SSO_* in .env) oder
+# lokal mit LOCAL_LOGIN=1; Admin ist, wer die Rolle admin hat (bzw. lokal per SQL, siehe .env.example).
 name: sprachassistent
 
 x-env: &env
@@ -7,6 +8,11 @@ x-env: &env
   CREDENTIALS_KEY: ${CREDENTIALS_KEY:?CREDENTIALS_KEY in .env setzen}
   VOICE_URL: http://voice:3020
   SEARXNG_URL: http://searxng:8080
+  SSO_ISSUER: ${SSO_ISSUER:-}
+  SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
+  SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+  PUBLIC_URL: ${PUBLIC_URL:-}
+  LOCAL_LOGIN: ${LOCAL_LOGIN:-}
 
 services:
   db:

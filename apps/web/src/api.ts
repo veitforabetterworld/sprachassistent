@@ -1,4 +1,5 @@
-import { createAuthProvider, createRestAuthClient, useAuth, veitFetchJson, type VeitWireUser } from "@veit/react-auth";
+/// <reference types="vite/client" />
+import { createAuthProvider, createOidcAuthClient, useAuth, veitFetchJson, type VeitWireUser } from "@veit/react-auth";
 import { createRestAccountClient } from "@veit/react-account";
 import { createRestApiKeysClient } from "@veit/react-api-keys";
 import { createRestAppSettingsClient } from "@veit/react-app-settings";
@@ -6,10 +7,17 @@ import { formatLocalizedDateTime } from "@veit/intl";
 import { getActiveLocale } from "./i18n/locale";
 import { readJson, type Failure } from "./errors";
 
-/** Signed-in user as apps/api sends it (@veit/auth-server, with is_admin) plus the verification setting. */
-export type AccountUser = VeitWireUser & { verification_required: boolean };
+/** The web API (apps/api) behind nginx and the Vite proxy. */
+export const API_BASE = "/v1";
 
-export const authClient = createRestAuthClient<AccountUser>("/v1", (wire) => wire as AccountUser);
+/** The central account (single sign-on): profile, password, two-factor login, registration. */
+export const ACCOUNT_URL = import.meta.env.VITE_ACCOUNT_URL || "https://account.plenivo.de/konto";
+
+/** Signed-in user as apps/api sends it (@veit/auth-server), with the admin flag (role in the account) and picture. */
+export type AccountUser = VeitWireUser & { is_admin: boolean; picture_url?: string | null };
+
+/** Sign-in and sign-out go through /v1/auth/login and /logout (@veit/oidc-client in apps/api). */
+export const authClient = createOidcAuthClient<AccountUser>(API_BASE, (wire) => wire as AccountUser);
 export const accountClient = createRestAccountClient("/v1", veitFetchJson, (iso) => formatLocalizedDateTime(getActiveLocale(), iso));
 export const apiKeysClient = createRestApiKeysClient("/v1", veitFetchJson);
 export const settingsClient = createRestAppSettingsClient("/v1/admin/settings", veitFetchJson);
@@ -115,11 +123,7 @@ export const adminApi = {
   status: () => admin<Health>("/status"),
   voices: async () => (await admin<{ voices: Voice[] }>("/voices")).voices,
 
-  users: () => admin<{ users: AdminAccount[]; verification_required: boolean }>("/users"),
-  setVerificationRequired: (enabled: boolean) =>
-    admin<{ verification_required: boolean }>("/users/verification", "PUT", { enabled }),
-  approveUser: (id: string) => admin<AdminAccount>(`/users/${id}/approve`, "POST", {}),
-  resetUserPassword: (id: string) => admin<{ ok: boolean }>(`/users/${id}/password-reset`, "POST", {}),
+  users: () => admin<{ users: AdminAccount[] }>("/users"),
   deleteUser: (id: string) => admin<null>(`/users/${id}`, "DELETE"),
   /** Test mail with the saved SMTP settings to the signed-in admin. */
   testMail: () => admin<{ ok: boolean }>("/settings/test-mail", "POST", {}),

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { AppShell, VeitAppHeader, VeitButton } from "@veit/react-controls";
 import { useAccount } from "../api";
 import type { MessageKey } from "../i18n/de";
@@ -38,7 +38,6 @@ export function LocaleSwitch() {
 /** Header with the admin tabs and the account; the same on every signed-in page. */
 export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const { t } = useI18n();
   const { user, logout } = useAccount();
   const nav = [...(user ? USER_NAV : []), ...(user?.is_admin ? ADMIN_NAV : []), { to: "/konto", label: "navAccount" as MessageKey }];
@@ -66,7 +65,7 @@ export function Layout({ children }: { children: ReactNode }) {
         tools={
           <>
             <LocaleSwitch />
-            <VeitButton variant="secondary" onClick={() => void logout().then(() => navigate("/anmelden", { replace: true }))}>
+            <VeitButton variant="secondary" onClick={() => void logout()}>
               {t("logout")}
             </VeitButton>
           </>

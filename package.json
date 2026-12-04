@@ -7,7 +7,7 @@
     "preinstall": "node veit-framework/scripts/only-pnpm.cjs",
     "prepare": "node veit-framework/scripts/install-git-hooks.mjs",
     "build": "pnpm -r --filter @sprachassistent/api --filter @sprachassistent/web run build",
-    "build:deps": "pnpm --filter @veit/secret-box --filter @veit/app-settings --filter @veit/db --filter @veit/node-server --filter @veit/auth-server --filter @veit/api-keys --filter @veit/password-policy --filter @veit/intl run build",
+    "build:deps": "pnpm --filter @veit/secret-box --filter @veit/app-settings --filter @veit/db --filter @veit/node-server --filter @veit/auth-server --filter @veit/zitadel --filter @veit/oidc-client --filter @veit/api-keys --filter @veit/password-policy --filter @veit/intl run build",
     "typecheck": "node scripts/check-error-codes.mjs && pnpm -r --filter @sprachassistent/api --filter @sprachassistent/web run typecheck",
     "test": "pnpm --filter @sprachassistent/api test",
     "dev:api": "pnpm --filter @sprachassistent/api dev",
