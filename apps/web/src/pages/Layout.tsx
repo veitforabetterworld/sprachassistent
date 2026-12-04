@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { VeitThemeSwitch } from "@veit/react-theme";
 import { AppShell, VeitAppHeader, VeitButton } from "@veit/react-controls";
 import { useAccount } from "../api";
 import type { MessageKey } from "../i18n/de";
@@ -38,7 +39,7 @@ function LocaleSwitch() {
 /** Header with the admin tabs and the account; the same on every signed-in page. */
 export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { user, logout } = useAccount();
   const nav = [...(user ? USER_NAV : []), ...(user?.is_admin ? ADMIN_NAV : []), { to: "/konto", label: "navAccount" as MessageKey }];
 
@@ -62,6 +63,7 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
           </nav>
         }
+        themeSwitch={<VeitThemeSwitch locale={locale} />}
         tools={
           <>
             <LocaleSwitch />

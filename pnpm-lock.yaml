@@ -130,6 +130,9 @@ importers:
       '@veit/react-dnd':
         specifier: workspace:*
         version: link:../../veit-framework/packages/react-dnd
+      '@veit/react-theme':
+        specifier: workspace:*
+        version: link:../../veit-framework/packages/react-theme
       lucide-react:
         specifier: ^0.454.0
         version: 0.454.0(react@19.3.1)
