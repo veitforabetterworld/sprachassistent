@@ -26,7 +26,7 @@ function navClass(active: boolean): string {
 }
 
 /** The other locale, as a short label for the switch. */
-export function LocaleSwitch() {
+function LocaleSwitch() {
   const { t, locale, setLocale } = useI18n();
   return (
     <VeitButton variant="ghost" aria-label={t("switchLocale")} title={t("switchLocale")} onClick={() => setLocale(locale === "de" ? "en" : "de")}>
