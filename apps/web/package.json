@@ -8,7 +8,7 @@
     "dev": "pnpm icons && vite",
     "build": "pnpm icons && tsc -b && vite build && node ../../veit-framework/scripts/check-react-singleton.mjs --assets dist/assets --react-major 19",
     "preview": "vite preview",
-    "typecheck": "node scripts/no-custom-css.mjs && node ../../veit-framework/scripts/check-page-loc.mjs --root src/pages --warn 600 --fail 1000 && node ../../veit-framework/scripts/check-i18n-hardcodes.mjs && node ../../veit-framework/scripts/check-i18n-literals.mjs && node ../../veit-framework/scripts/check-sheet-dismiss.mjs && tsc -b --noEmit",
+    "typecheck": "node scripts/no-custom-css.mjs && node ../../veit-framework/scripts/check-page-loc.mjs --root src/pages --warn 600 --fail 1000 && node ../../veit-framework/scripts/check-i18n-hardcodes.mjs && node ../../veit-framework/scripts/check-i18n-literals.mjs && node ../../veit-framework/scripts/check-sheet-dismiss.mjs && node ../../veit-framework/scripts/check-theme-logic.mjs --src src --strict && tsc -b --noEmit",
     "lint": "eslint src",
     "icons": "veit-app-icons --config ../../branding/app-icons.json --only web"
   },
