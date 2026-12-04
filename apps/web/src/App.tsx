@@ -2,10 +2,10 @@ import { useMemo, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { VeitToastProvider } from "@veit/react-controls";
 import { createVeitDialogUnsavedConfirm, VeitDialogUnsavedConfirmProvider } from "@veit/react-dialog";
-import { AuthProvider, useAccount } from "./api";
+import { veitAuthT, veitSsoRoutes } from "@veit/react-auth";
+import { ACCOUNT_URL, AuthProvider, LOGIN_URL, useAccount } from "./api";
 import { I18nProvider, useI18n } from "./i18n/I18nProvider";
 import { AccountPage } from "./pages/AccountPage";
-import { AccountRedirect, LoginPage } from "./pages/AuthPages";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { DevicesPage } from "./pages/admin/DevicesPage";
 import { KeysPage } from "./pages/admin/KeysPage";
@@ -13,6 +13,12 @@ import { McpPage } from "./pages/admin/McpPage";
 import { ProvidersPage } from "./pages/admin/ProvidersPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { UsersPage } from "./pages/admin/UsersPage";
+
+/** Texts of the sign-in pages in the app's language. */
+function useAuthT() {
+  const { locale } = useI18n();
+  return useMemo(() => veitAuthT(locale), [locale]);
+}
 
 /** Short confirmations and errors of actions that close their dialog. */
 function Toasts({ children }: { children: ReactNode }) {
@@ -66,12 +72,8 @@ export function App() {
             <Route path="/admin/mcp" element={<Navigate to="/werkzeuge" replace />} />
             <Route path="/admin/ki-anbieter" element={<Navigate to="/ki-anbieter" replace />} />
             <Route path="/konto" element={<AccountPage />} />
-            <Route path="/anmelden" element={<LoginPage />} />
-            {/* Account pages of before: everything else lives in the central account. */}
-            <Route path="/registrieren" element={<AccountRedirect register />} />
-            <Route path="/passwort-vergessen" element={<AccountRedirect />} />
-            <Route path="/passwort-neu" element={<AccountRedirect />} />
-            <Route path="/e-mail-bestaetigen" element={<Navigate to="/chatbots" replace />} />
+            {/* Sign-in and old account links: the same in every app, from the framework (single sign-on). */}
+            {veitSsoRoutes({ loginUrl: LOGIN_URL, accountUrl: ACCOUNT_URL, useT: useAuthT })}
             <Route path="*" element={<Navigate to="/chatbots" replace />} />
           </Routes>
         </UnsavedConfirm>
