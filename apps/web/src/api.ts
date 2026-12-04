@@ -2,6 +2,7 @@
 import { createAuthProvider, createOidcAuthClient, useAuth, veitFetchJson, type VeitWireUser } from "@veit/react-auth";
 import { createRestAccountClient } from "@veit/react-account";
 import { createRestApiKeysClient } from "@veit/react-api-keys";
+import { createRestAdminUsersClient } from "@veit/react-admin";
 import { createRestAppSettingsClient } from "@veit/react-app-settings";
 import { formatLocalizedDateTime } from "@veit/intl";
 import { getActiveLocale } from "./i18n";
@@ -22,7 +23,9 @@ export type AccountUser = VeitWireUser & { is_admin: boolean; picture_url?: stri
 export const authClient = createOidcAuthClient<AccountUser>(API_BASE, (wire) => wire as AccountUser);
 export const accountClient = createRestAccountClient("/v1", veitFetchJson, (iso) => formatLocalizedDateTime(getActiveLocale(), iso));
 export const apiKeysClient = createRestApiKeysClient("/v1", veitFetchJson);
+/** Admin area: settings with test mail and the user list (routes of apps/api admin.ts, framework). */
 export const settingsClient = createRestAppSettingsClient("/v1/admin/settings", veitFetchJson);
+export const adminUsersClient = createRestAdminUsersClient("/v1/admin/users", veitFetchJson, { allowDelete: true });
 export const AuthProvider = createAuthProvider<AccountUser>(authClient);
 /** The one permission of a chatbot key (apps/api accounts.ts). */
 export const DEVICE_TALK = "device.talk";
@@ -111,24 +114,10 @@ export type McpTool = {
   present: boolean;
 };
 export type NativeTool = { name: string; effect: ToolEffect; enabled: boolean };
-export type AdminAccount = {
-  id: string;
-  email: string;
-  first_name: string;
-  last_name: string;
-  email_verified_at: string | null;
-  is_admin: boolean;
-  created_at: string;
-};
-
 export const adminApi = {
   status: () => admin<Health>("/status"),
   voices: async () => (await admin<{ voices: Voice[] }>("/voices")).voices,
 
-  users: () => admin<{ users: AdminAccount[] }>("/users"),
-  deleteUser: (id: string) => admin<null>(`/users/${id}`, "DELETE"),
-  /** Test mail with the saved SMTP settings to the signed-in admin. */
-  testMail: () => admin<{ ok: boolean }>("/settings/test-mail", "POST", {}),
 
   providers: async () => (await admin<{ providers: Provider[] }>("/providers")).providers,
   createProvider: (input: ProviderInput) => admin<Provider>("/providers", "POST", input),

@@ -260,13 +260,15 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
     const list = (await (await admin("/users")).json()) as {
       users: Array<{ id: string; email: string; is_admin: boolean; email_verified_at: string | null; created_at: string }>;
     };
-    assert.deepEqual(Object.keys(list).sort(), ["users"]);
+    assert.deepEqual(Object.keys(list).sort(), ["manage_url", "users"]);
     const fresh = list.users.find((u) => u.email === `fresh@${DOMAIN}`);
     assert.ok(fresh);
     assert.equal(typeof fresh.id, "string");
     assert.equal(fresh.email_verified_at, null);
     assert.match(fresh.created_at, /^\d{4}-\d\d-\d\dT/);
-    assert.deepEqual(Object.keys(fresh).sort(), ["created_at", "email", "email_verified_at", "first_name", "id", "is_admin", "last_name"]);
+    assert.deepEqual(Object.keys(fresh).sort(), [
+      "created_at", "email", "email_verified_at", "first_name", "id", "is_admin", "last_login_at", "last_name", "picture_url", "roles", "sso",
+    ]);
 
     // Admin, password and address live in the central account.
     assert.equal((await admin("/users/verification", { method: "PUT", body: json({ enabled: true }) })).status, 404);
@@ -276,11 +278,11 @@ describe("http contract", { skip: databaseUrl ? false : "DATABASE_URL is not set
 
     const self = await admin(`/users/${ids.admin}`, { method: "DELETE" });
     assert.equal(self.status, 400);
-    assert.deepEqual(await self.json(), { code: "account.delete_self" });
+    assert.deepEqual(await self.json(), { error: "auth.admin_delete_self", code: "auth.admin_delete_self" });
 
     const mail = await admin("/settings/test-mail", { method: "POST" });
     assert.equal(mail.status, 400);
-    assert.deepEqual(await mail.json(), { code: "settings.smtp_missing" });
+    assert.deepEqual(await mail.json(), { error: "settings.smtp_missing", code: "settings.smtp_missing" });
   });
 
   it("lists and saves settings, secrets masked", async () => {

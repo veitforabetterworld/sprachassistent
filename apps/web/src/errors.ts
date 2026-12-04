@@ -6,11 +6,10 @@ export type Failure = { code: string; detail?: string };
 
 /**
  * Our sentence per server code (apps/api, src/failure.rs) and the field names of the forms. General codes (offline,
- * 5xx, validation, auth.*, api_keys.*) come from @veit/react-i18n.
+ * 5xx, validation, auth.*, settings.*, api_keys.*) come from @veit/react-i18n.
  */
 export const { errorText, codeText } = errorTexts({
   codes: {
-    "account.delete_self": "errDeleteSelf",
     "device.not_found": "errDeviceNotFound",
     "device.missing": "errDeviceMissing",
     "key.unknown": "errKeyUnknown",
@@ -19,12 +18,6 @@ export const { errorText, codeText } = errorTexts({
     "run.not_found": "errRunNotFound",
     "tool.not_found": "errToolNotFound",
     "secrets.key_missing": "errSecretsKeyMissing",
-    "settings.body_invalid": "errSettingsInvalid",
-    "settings.unknown_key": "errSettingsUnknownKey",
-    "settings.value_invalid": "errSettingsValueInvalid",
-    "settings.not_secret": "errSettingsNotSecret",
-    "settings.smtp_missing": "errSmtpMissing",
-    "settings.test_mail_failed": "errTestMailFailed",
     "voice.unreachable": "errVoiceUnreachable",
     "speech.no_audio": "errSpeechNoAudio",
     "speech.bad_audio": "errSpeechBadAudio",

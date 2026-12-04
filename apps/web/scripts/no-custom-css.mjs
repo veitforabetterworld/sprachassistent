@@ -13,6 +13,7 @@ const sources = [
   "../../../veit-framework/packages/react-account/src",
   "../../../veit-framework/packages/react-api-keys/src",
   "../../../veit-framework/packages/react-app-settings/src",
+  "../../../veit-framework/packages/react-admin/src",
   "../../../veit-framework/packages/react-theme/src",
   "../../../veit-framework/packages/react-i18n/src",
 ].flatMap((glob) => ["--source", glob]);

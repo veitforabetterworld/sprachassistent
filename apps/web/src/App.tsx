@@ -3,16 +3,15 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { VeitToastProvider } from "@veit/react-controls";
 import { createVeitDialogUnsavedConfirm, VeitDialogUnsavedConfirmProvider } from "@veit/react-dialog";
 import { veitAuthT, veitSsoRoutes } from "@veit/react-auth";
-import { ACCOUNT_URL, AuthProvider, LOGIN_URL, useAccount } from "./api";
+import { ACCOUNT_URL, AuthProvider, LOGIN_URL } from "./api";
 import { I18nProvider, useI18n } from "./i18n";
 import { AccountPage } from "./pages/AccountPage";
-import { AdminLayout } from "./pages/admin/AdminLayout";
+import { AdminLayout, SignedInLayout } from "./pages/admin/AdminLayout";
+import { AdminSettingsPage, AdminUsersPage } from "./pages/admin/AdminPages";
 import { DevicesPage } from "./pages/admin/DevicesPage";
 import { KeysPage } from "./pages/admin/KeysPage";
 import { McpPage } from "./pages/admin/McpPage";
 import { ProvidersPage } from "./pages/admin/ProvidersPage";
-import { SettingsPage } from "./pages/admin/SettingsPage";
-import { UsersPage } from "./pages/admin/UsersPage";
 
 /** Texts of the sign-in pages in the app's language. */
 function useAuthT() {
@@ -44,13 +43,6 @@ function UnsavedConfirm({ children }: { children: ReactNode }) {
   return <VeitDialogUnsavedConfirmProvider value={value}>{children}</VeitDialogUnsavedConfirmProvider>;
 }
 
-function AdminOnly({ children }: { children: ReactNode }) {
-  const { user, loading } = useAccount();
-  if (loading) return null;
-  if (!user?.is_admin) return <Navigate to="/chatbots" replace />;
-  return children;
-}
-
 export function App() {
   return (
     <AuthProvider>
@@ -58,15 +50,17 @@ export function App() {
         <Toasts>
         <UnsavedConfirm>
           <Routes>
-            <Route element={<AdminLayout />}>
+            <Route element={<SignedInLayout />}>
               <Route path="/chatbots" element={<DevicesPage />} />
               <Route path="/api-schluessel" element={<KeysPage />} />
               <Route path="/werkzeuge" element={<McpPage />} />
               <Route path="/ki-anbieter" element={<ProvidersPage />} />
-              <Route path="/admin/benutzer" element={<AdminOnly><UsersPage /></AdminOnly>} />
-              <Route path="/admin/einstellungen" element={<AdminOnly><SettingsPage /></AdminOnly>} />
             </Route>
-            <Route path="/admin" element={<Navigate to="/chatbots" replace />} />
+            {/* Admin area from the framework (@veit/react-admin); /admin leads to the first tab. */}
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route path="benutzer" element={<AdminUsersPage />} />
+              <Route path="einstellungen" element={<AdminSettingsPage />} />
+            </Route>
             <Route path="/admin/geraete" element={<Navigate to="/chatbots" replace />} />
             <Route path="/admin/schluessel" element={<Navigate to="/api-schluessel" replace />} />
             <Route path="/admin/mcp" element={<Navigate to="/werkzeuge" replace />} />

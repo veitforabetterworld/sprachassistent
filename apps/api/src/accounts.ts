@@ -1,4 +1,4 @@
-import { AuthService, isAuthError, type UserId } from "@veit/auth-server";
+import { AuthService, type UserId } from "@veit/auth-server";
 import { createPgAuthStore } from "@veit/auth-server/pg";
 import { createSmtpMailer, createSmtpSender, germanMailTexts } from "@veit/auth-server/smtp";
 import { smtpSettingsFromAppSettings } from "@veit/app-settings/smtp";
@@ -6,7 +6,6 @@ import { createSecretBox } from "@veit/secret-box";
 import { ApiKeyError, ApiKeyService, type ApiKeyInput } from "@veit/api-keys";
 import { createPgApiKeyStore } from "@veit/api-keys/pg";
 import { pool } from "./db/client.js";
-import { HttpError } from "./http.js";
 import { MFA_TOTP_CONTEXT } from "./secrets.js";
 import { appSettings } from "./settings.js";
 
@@ -36,24 +35,8 @@ export async function ensureAccountSecrets(): Promise<void> {
 const smtpSettings = smtpSettingsFromAppSettings(appSettings);
 const smtpMailer = createSmtpMailer(smtpSettings, germanMailTexts("Sprachassistent"));
 /** Mails of the app itself (the admin's test mail), through the same SMTP settings as the account mails. */
-const mailSender = createSmtpSender(smtpSettings);
+export const mailSender = createSmtpSender(smtpSettings);
 
-/**
- * Sends a test mail with the saved SMTP settings to the signed-in admin. settings.smtp_missing without a usable
- * configuration, settings.test_mail_failed with the server's answer as detail when sending fails.
- */
-export async function sendSmtpTestMail(to: string): Promise<void> {
-  if (!(await mailSender.configured())) throw new HttpError(400, "settings.smtp_missing");
-  try {
-    await mailSender.send({
-      to,
-      subject: "Sprachassistent: Test-Mail",
-      text: "Diese Test-Mail kommt aus dem Adminbereich. Der Mailversand ist richtig eingerichtet.",
-    });
-  } catch (error) {
-    throw new HttpError(502, "settings.test_mail_failed", error instanceof Error ? error.message : String(error));
-  }
-}
 export const authService = new AuthService({
   store: createPgAuthStore(pool),
   // Accounts made in the emergency login count as confirmed (afterRegister): no confirmation mail.
@@ -80,37 +63,6 @@ export const authService = new AuthService({
 
 /** For registerFastifyAuth (app.ts): the session cookie. */
 export const AUTH_COOKIE = "spa_session";
-
-export type AccountRow = {
-  id: string;
-  email: string;
-  first_name: string;
-  last_name: string;
-  email_verified_at: string | null;
-  is_admin: boolean;
-  created_at: string;
-};
-
-const ACCOUNT_COLUMNS = `id::text, email, first_name, last_name, email_verified_at, is_admin, created_at`;
-
-export async function listAccounts(): Promise<AccountRow[]> {
-  const result = await pool.query<AccountRow>(`SELECT ${ACCOUNT_COLUMNS} FROM users ORDER BY id`);
-  return result.rows;
-}
-
-export async function removeAccount(actorId: UserId, targetId: string): Promise<void> {
-  if (String(actorId) === targetId) throw new HttpError(400, "account.delete_self");
-  const exists = await pool.query(`SELECT 1 FROM users WHERE id = $1`, [targetId]);
-  if (!exists.rows[0]) throw new HttpError(404, "auth.user_not_found");
-  try {
-    await authService.deleteAccount(targetId);
-  } catch (error) {
-    if (isAuthError(error) && error.code === "auth.last_admin") {
-      throw new HttpError(400, "auth.last_admin");
-    }
-    throw error;
-  }
-}
 
 /** A key always carries the fixed permission and exactly one chatbot. */
 function oneChatbot(resources: string[] | undefined): string[] {
