@@ -9,6 +9,8 @@ import { readJson, type Failure } from "./errors";
 
 /** The web API (apps/api) behind nginx and the Vite proxy. */
 export const API_BASE = "/v1";
+/** Sign-in: server route of @veit/oidc-client, straight on to the central account. */
+export const LOGIN_URL = `${API_BASE}/auth/login`;
 
 /** The central account (single sign-on): profile, password, two-factor login, registration. */
 export const ACCOUNT_URL = import.meta.env.VITE_ACCOUNT_URL || "https://account.plenivo.de/konto";
