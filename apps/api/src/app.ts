@@ -4,7 +4,7 @@ import { registerFastifyApiKeys } from "@veit/api-keys/fastify";
 import { getAuthUser, registerFastifyAuth } from "@veit/auth-server/fastify";
 import { checkDatabase } from "@veit/db";
 import { createApp as createVeitApp, registerHealthRoutes } from "@veit/node-server";
-import { AUTH_COOKIE, apiKeyService, authService, extendUser, isAdmin, verificationRequired } from "./accounts.js";
+import { AUTH_COOKIE, apiKeyService, authService, extendUser, verificationRequired } from "./accounts.js";
 import { registerAdminRoutes } from "./admin.js";
 import { pool } from "./db/client.js";
 import { registerBodyParsers, registerErrorHandlers } from "./http.js";
@@ -14,22 +14,6 @@ import { registerBodyParsers, registerErrorHandlers } from "./http.js";
  * under /v1 here. index.ts starts it; the tests start it on a free port.
  */
 export const PREFIX = "/v1";
-
-const OPEN_WHILE_UNVERIFIED = new Set([
-  "POST /v1/auth/login",
-  "POST /v1/auth/login/mfa",
-  "POST /v1/auth/login/mfa/email",
-  "POST /v1/auth/logout",
-  "POST /v1/auth/register",
-  "POST /v1/auth/verify-email",
-  "POST /v1/auth/verification/resend",
-  "POST /v1/auth/password-reset",
-  "POST /v1/auth/password-reset/confirm",
-  "GET /v1/auth/session",
-  "GET /v1/auth/suggest-password",
-  "GET /v1/ready",
-  "GET /v1/health/ready",
-]);
 
 const pathOf = (req: FastifyRequest) => req.url.split("?")[0];
 
@@ -58,16 +42,14 @@ export async function createApp(): Promise<FastifyInstance> {
   app.get(`${PREFIX}/ready`, async () => ({ ok: true }));
   registerHealthRoutes(app, { serviceName: "sprachassistent-web", prefix: PREFIX, checks: { db: () => checkDatabase(pool) } });
 
-  // Session cookie spa_session, resolved on every request (getAuthUser).
-  registerFastifyAuth(app, { service: authService, cookieName: AUTH_COOKIE, prefix: PREFIX, extendUser });
-
-  // An account that has to confirm its address can only sign in, out and confirm while verification is on.
-  app.addHook("preHandler", async (req, reply) => {
-    if (!(await verificationRequired())) return;
-    const user = getAuthUser(req);
-    if (!user || user.emailVerifiedAt || (await isAdmin(user.id))) return;
-    if (OPEN_WHILE_UNVERIFIED.has(`${req.method} ${pathOf(req)}`)) return;
-    return reply.status(403).send({ error: "auth.email_not_verified", code: "auth.email_not_verified" });
+  // Session cookie spa_session, resolved on every request (getAuthUser). While verification is on, an account that
+  // has to confirm its address can only sign in, out and confirm (the framework answers auth.email_not_verified).
+  const auth = registerFastifyAuth(app, {
+    service: authService,
+    cookieName: AUTH_COOKIE,
+    prefix: PREFIX,
+    extendUser,
+    requireVerifiedEmail: verificationRequired,
   });
 
   // GET/POST/PATCH/DELETE /v1/me/api-keys. The voice server checks the keys itself, so no request is resolved here.
@@ -78,6 +60,6 @@ export async function createApp(): Promise<FastifyInstance> {
     userId: (req) => getAuthUser(req)?.id ?? null,
   });
 
-  registerAdminRoutes(app, PREFIX);
+  registerAdminRoutes(app, PREFIX, auth);
   return app;
 }

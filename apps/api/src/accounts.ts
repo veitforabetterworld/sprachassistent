@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import { AuthService, authFail, isAuthError, type AuthMailer, type RequestInfo, type UserId } from "@veit/auth-server";
+import { AuthService, isAuthError, type AuthMailer, type RequestInfo, type UserId } from "@veit/auth-server";
 import { createPgAuthStore } from "@veit/auth-server/pg";
 import { createSmtpMailer, createSmtpSender, germanMailTexts } from "@veit/auth-server/smtp";
 import { smtpSettingsFromAppSettings } from "@veit/app-settings/smtp";
@@ -30,11 +30,6 @@ export async function ensureAccountSecrets(): Promise<void> {
   mfaKey = await appSettings.ensureGenerated("auth_mfa_key");
   pepper = await appSettings.ensureGenerated("api_key_pepper");
   keySecret = await appSettings.ensureGenerated("api_key_secret");
-}
-
-export async function isAdmin(userId: UserId): Promise<boolean> {
-  const result = await pool.query<{ is_admin: boolean }>(`SELECT is_admin FROM users WHERE id = $1`, [userId]);
-  return result.rows[0]?.is_admin ?? false;
 }
 
 /** On: a new account must confirm its address before it can use the app. Off when no SMTP is set up. */
@@ -84,22 +79,17 @@ export const authService = new AuthService({
   verifyEmailUrl: (token, origin) => `${origin}/e-mail-bestaetigen?token=${encodeURIComponent(token)}`,
   resetPasswordUrl: (token, origin) => `${origin}/passwort-neu?token=${encodeURIComponent(token)}`,
   // First setup: the first account becomes admin without waiting for a mail (SMTP is set in the admin area).
+  firstAccountIsAdmin: true,
+  // Without the verification setting an account counts as confirmed right away.
   afterRegister: async (userId) => {
-    await pool.query(
-      `UPDATE users SET is_admin = true WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM users WHERE is_admin)`,
-      [userId],
-    );
     if (await verificationRequired()) return;
     await pool.query(
       `UPDATE users SET email_verified_at = NOW(), email_verification_token = NULL, email_verification_expires_at = NULL WHERE id = $1`,
       [userId],
     );
   },
+  // The last admin is kept by the framework (auth.last_admin).
   beforeDeleteUser: async (userId) => {
-    if (await isAdmin(userId)) {
-      const others = await pool.query(`SELECT 1 FROM users WHERE is_admin AND id <> $1 LIMIT 1`, [userId]);
-      if (others.rowCount === 0) authFail("auth.last_admin", 400);
-    }
     await pool.query(`DELETE FROM native_tool_policies WHERE user_id = $1`, [userId]);
     await pool.query(`DELETE FROM oauth_states WHERE user_id = $1`, [userId]);
   },
@@ -107,8 +97,7 @@ export const authService = new AuthService({
 
 /** For registerFastifyAuth (app.ts): session cookie and the fields of GET /me and the login answers. */
 export const AUTH_COOKIE = "spa_session";
-export const extendUser = async (user: { id: UserId }) => ({
-  is_admin: await isAdmin(user.id),
+export const extendUser = async () => ({
   verification_required: await verificationRequired(),
 });
 
