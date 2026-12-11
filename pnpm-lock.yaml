@@ -136,6 +136,9 @@ importers:
       '@veit/react-i18n':
         specifier: workspace:*
         version: link:../../veit-framework/packages/react-i18n
+      '@veit/react-navigation':
+        specifier: workspace:*
+        version: link:../../veit-framework/packages/react-navigation
       '@veit/react-theme':
         specifier: workspace:*
         version: link:../../veit-framework/packages/react-theme

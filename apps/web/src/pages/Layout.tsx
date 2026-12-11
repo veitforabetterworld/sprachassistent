@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import { VeitLocaleSwitch } from "@veit/react-i18n";
+import { useVeitMenuNav } from "@veit/react-navigation";
 import { VeitThemeSwitch } from "@veit/react-theme";
-import { AppShell, VeitAppHeader, VeitButton } from "@veit/react-controls";
+import { AppShell, VeitHeaderAction, VeitHeaderBar, VeitHeaderBrand } from "@veit/react-controls";
 import { useAccount } from "../api";
 import { useI18n, type MessageKey } from "../i18n";
 
@@ -18,46 +20,36 @@ const USER_NAV: Array<{ to: string; label: MessageKey }> = [
 /** Admins only (role `admin` in the central account); the tabs are in the admin area. */
 const ADMIN_NAV: Array<{ to: string; label: MessageKey }> = [{ to: "/admin", label: "navAdmin" }];
 
-function navClass(active: boolean): string {
-  return `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium no-underline ${
-    active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-  }`;
-}
-
-/** Header with the admin tabs and the account; the same on every signed-in page. */
+/** Header with the admin tabs, theme, language and the account; the same on every signed-in page. */
 export function Layout({ children }: { children: ReactNode }) {
-  const location = useLocation();
   const { t, locale } = useI18n();
   const { user, logout } = useAccount();
-  const nav = [...(user ? USER_NAV : []), ...(user?.is_admin ? ADMIN_NAV : []), { to: "/konto", label: "navAccount" as MessageKey }];
+  const nav = useVeitMenuNav(
+    [...(user ? USER_NAV : []), ...(user?.is_admin ? ADMIN_NAV : []), { to: "/konto", label: "navAccount" as MessageKey }].map((item) => ({
+      to: item.to,
+      label: t(item.label),
+    })),
+  );
 
   return (
     <AppShell variant="viewport">
-      <VeitAppHeader
+      <VeitHeaderBar
         className="shrink-0"
+        locale={locale}
         brand={
-          <Link to={user ? "/chatbots" : "/konto"} className="flex items-center gap-2 text-inherit no-underline">
+          <Link to={user ? "/chatbots" : "/konto"} className="text-inherit no-underline">
             {/* From branding/logo.svg (veit-app-icons). */}
-            <img src="/app-icon.svg" alt="" className="size-7 rounded-md" />
-            <strong className="text-base">{t("appName")}</strong>
+            <VeitHeaderBrand logoSrc="/app-icon.svg" name={t("appName")} />
           </Link>
         }
-        nav={
-          <nav className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t("mainNavigation")}>
-            {nav.map((item) => (
-              <Link key={item.to} to={item.to} className={navClass(location.pathname.startsWith(item.to))}>
-                {t(item.label)}
-              </Link>
-            ))}
-          </nav>
-        }
-        themeSwitch={<VeitThemeSwitch locale={locale} />}
-        localeSwitch={<VeitLocaleSwitch />}
-        tools={
+        menu={nav.items}
+        onNavigate={nav.onNavigate}
+        menuAriaLabel={t("mainNavigation")}
+        actions={
           <>
-            <VeitButton variant="secondary" onClick={() => void logout()}>
-              {t("logout")}
-            </VeitButton>
+            <VeitThemeSwitch locale={locale} />
+            <VeitLocaleSwitch />
+            <VeitHeaderAction icon={<LogOut className="size-4" />} label={t("logout")} variant="secondary" onClick={() => void logout()} />
           </>
         }
       />
