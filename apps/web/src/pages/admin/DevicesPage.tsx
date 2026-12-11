@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { ChevronRight, MessagesSquare, Plus, Settings } from "lucide-react";
 import {
-  VEIT_SETTINGS_ACTIONS,
   VeitAlert,
   VeitButton,
   VeitEmptyState,
+  VeitIconButton,
   VeitList,
   VeitListItem,
   VeitPage,
-  VeitSettingsSection,
   VeitSpinner,
-  VeitTabBar,
+  VeitSplitView,
 } from "@veit/react-controls";
 import { adminApi, errorText, type Device, type Voice } from "../../api";
 import { useI18n } from "../../i18n";
@@ -19,91 +19,133 @@ import { DeviceEditDialog } from "./DeviceEditDialog";
 
 const chevron = <ChevronRight className="size-4 text-muted-foreground" aria-hidden />;
 
-/** Overview of a chatbot; a click opens the settings. */
-function DeviceSummary({ device, voices, providers, onClick }: { device: Device; voices: Voice[]; providers: { id: string; name: string }[]; onClick: () => void }) {
-  const { t, tf } = useI18n();
-  const voice = voices.find((v) => v.id === device.voice)?.label ?? device.voice;
-  const provider = providers.find((p) => p.id === device.provider_id)?.name ?? t("defaultProvider");
-  return (
-    <VeitList>
-      <VeitListItem
-        title={device.name}
-        meta={
-          <div className="flex flex-col gap-1">
-            <span>{tf("deviceSummary", { voice, speed: device.speed, provider })}</span>
-            <span className="line-clamp-2">{device.persona || t("noPersona")}</span>
-          </div>
-        }
-        trailing={chevron}
-        onClick={onClick}
-      />
-    </VeitList>
-  );
-}
-
+/**
+ * Chatbots and the chat with the chosen one (`/chatbots/:id`): list and chat side by side when they fit, otherwise
+ * the list is the page and the chat a page of its own with back. The settings are a dialog opened from the chat.
+ */
 export function DevicesPage() {
-  const { t } = useI18n();
+  const { t, tf, locale } = useI18n();
+  const { id } = useParams();
+  const navigate = useNavigate();
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
   const [providers, setProviders] = useState<{ id: string; name: string }[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Device | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
 
-  const reload = useCallback(async (select?: string) => {
-    const list = await adminApi.devices();
-    setDevices(list);
-    setSelected((s) => select ?? (s && list.some((d) => d.id === s) ? s : (list[0]?.id ?? null)));
+  const reload = useCallback(async () => {
+    setDevices(await adminApi.devices());
   }, []);
 
   useEffect(() => {
     reload().catch((e: unknown) => setError(errorText(e)));
     void adminApi.voices().then(setVoices).catch(() => setVoices([]));
-    void adminApi.providerChoices().then(setProviders);
+    void adminApi.providerChoices().then(setProviders).catch(() => setProviders([]));
   }, [reload]);
 
-  const device = devices?.find((d) => d.id === selected) ?? null;
+  const voiceOf = (device: Device) => voices.find((v) => v.id === device.voice)?.label ?? device.voice;
+  const providerOf = (device: Device) => providers.find((p) => p.id === device.provider_id)?.name ?? t("defaultProvider");
+  const device = devices?.find((d) => d.id === id) ?? null;
+  const add = () => setEditing("new");
+
+  const dialog = (
+    <DeviceEditDialog
+      open={editing !== null}
+      device={editing === "new" ? null : editing}
+      voices={voices}
+      providers={providers}
+      onClose={() => setEditing(null)}
+      onSaved={(saved) => {
+        void reload();
+        if (editing === "new") navigate(`/chatbots/${saved.id}`);
+      }}
+      onDeleted={() => {
+        setEditing(null);
+        void reload();
+        navigate("/chatbots");
+      }}
+      onHistoryCleared={() => setHistoryVersion((version) => version + 1)}
+    />
+  );
+
+  if (devices === null) {
+    return (
+      <VeitPage width="wide">
+        {error ? <VeitAlert>{error}</VeitAlert> : <VeitSpinner label={t("loading")} />}
+      </VeitPage>
+    );
+  }
+  if (id && !device) return <Navigate to="/chatbots" replace />;
+
+  if (devices.length === 0) {
+    return (
+      <VeitPage width="narrow">
+        {error && <VeitAlert>{error}</VeitAlert>}
+        <VeitEmptyState
+          variant="framed"
+          icon={<MessagesSquare className="size-10" aria-hidden />}
+          title={t("noDeviceTitle")}
+          description={t("noDeviceText")}
+          actions={
+            <VeitButton onClick={add}>
+              <Plus className="size-4" aria-hidden />
+              {t("addDevice")}
+            </VeitButton>
+          }
+        />
+        {dialog}
+      </VeitPage>
+    );
+  }
 
   return (
-    <VeitPage width="narrow" className="h-full">
+    <VeitPage width="wide" fill>
       {error && <VeitAlert>{error}</VeitAlert>}
-      {devices === null && !error && <VeitSpinner label={t("loading")} />}
-      {devices && devices.length > 0 && (
-        <VeitTabBar ariaLabel={t("devicesTabs")} value={selected ?? ""} onChange={setSelected} items={devices.map((d) => ({ id: d.id, label: d.name }))} />
-      )}
-      {devices && (
-        <VeitSettingsSection title={t("deviceSection")}>
-          <div className="flex flex-col gap-4">
-            {device ? (
-              <DeviceSummary device={device} voices={voices} providers={providers} onClick={() => setEditing(device)} />
-            ) : (
-              <VeitEmptyState embedded title={t("noDeviceTitle")} description={t("noDeviceText")} />
-            )}
-            <div className={VEIT_SETTINGS_ACTIONS}>
-              <VeitButton onClick={() => setEditing("new")}>{t("addDevice")}</VeitButton>
-            </div>
-          </div>
-        </VeitSettingsSection>
-      )}
-      {device && (
-        <>
-          <ChatPanel key={device.id} deviceId={device.id} historyVersion={historyVersion} />
-        </>
-      )}
-      <DeviceEditDialog
-        open={editing !== null}
-        device={editing === "new" ? null : editing}
-        voices={voices}
-        providers={providers}
-        onClose={() => setEditing(null)}
-        onSaved={(saved) => void reload(saved.id)}
-        onDeleted={() => {
-          setEditing(null);
-          void reload();
+      <VeitSplitView
+        fill
+        detailFill
+        locale={locale}
+        listHeader={{
+          title: t("navDevices"),
+          count: devices.length,
+          actions: <VeitIconButton label={t("addDevice")} icon={<Plus className="size-4" aria-hidden />} onClick={add} />,
         }}
-        onHistoryCleared={() => setHistoryVersion((version) => version + 1)}
+        list={
+          <VeitList>
+            {devices.map((d) => (
+              <VeitListItem
+                key={d.id}
+                title={d.name}
+                meta={[voiceOf(d), tf("metaSpeed", { speed: d.speed }), tf("metaProvider", { provider: providerOf(d) })]}
+                selected={d.id === id}
+                trailing={chevron}
+                link={<Link to={`/chatbots/${d.id}`} />}
+              />
+            ))}
+          </VeitList>
+        }
+        selectedId={device?.id ?? null}
+        onBack={() => navigate("/chatbots")}
+        detailHeader={
+          device
+            ? {
+                title: device.name,
+                meta: [providerOf(device), voiceOf(device)],
+                actions: (
+                  <VeitIconButton
+                    label={t("deviceSettings")}
+                    icon={<Settings className="size-4" aria-hidden />}
+                    onClick={() => setEditing(device)}
+                  />
+                ),
+              }
+            : undefined
+        }
+        detail={device ? <ChatPanel key={device.id} device={device} historyVersion={historyVersion} /> : null}
+        emptyDetail={<VeitEmptyState icon={<MessagesSquare className="size-10" aria-hidden />} title={t("pickDevice")} description={t("pickDeviceText")} />}
       />
+      {dialog}
     </VeitPage>
   );
 }

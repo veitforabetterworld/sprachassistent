@@ -1,19 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronRight, Mic, Square, Volume2 } from "lucide-react";
-import { VeitAlert, VeitButton, VeitInput, VeitScrollArea, VeitSpinner } from "@veit/react-controls";
-import { adminApi, errorText, speakUrl, transcribe, type Message, type ToolCallMeta } from "../../api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Bot, Mic, Square, Volume2 } from "lucide-react";
+import {
+  VeitChat,
+  VeitChatComposer,
+  VeitChatEmpty,
+  VeitChatMessage,
+  VeitChatToolCalls,
+  VeitChatTranscript,
+  VeitChatTyping,
+  type VeitChatRunMeta,
+  type VeitChatToolCall,
+} from "@veit/react-chat";
+import { VeitAlert, VeitIconButton, VeitSpinner, VeitStatusBadge } from "@veit/react-controls";
+import { adminApi, errorText, speakUrl, transcribe, type Device, type Message, type Run, type ToolCallMeta } from "../../api";
+import { toWav16k } from "../../audio";
 import { micErrorText } from "../../errors";
 import { useI18n } from "../../i18n";
+import { readableTool } from "../../tools";
 
-type Action = { id: string; name: string; detail: string; error: boolean };
-type Turn = { id: string; user?: Message; actions: Action[]; reply?: Message };
+type Turn = { id: string; user?: Message; calls: VeitChatToolCall[]; reply?: Message };
 type Speech = { id: string; url: string | null; player: HTMLAudioElement | null };
 
-function pretty(value: string): string {
+/** A run belongs to the turn whose question it answered, started within a minute of it. */
+const RUN_MATCH_MS = 60_000;
+
+function parsed(value: string): unknown {
   const text = value.trim();
-  if (!text) return "";
+  if (!text) return undefined;
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    return JSON.parse(text);
   } catch {
     return text;
   }
@@ -28,11 +43,6 @@ function toolBody(content: string): { name: string; body: string } {
   return { name: start[1], body: body.trim() };
 }
 
-function shortName(name: string): string {
-  const parts = name.split(/__|_/).filter((part) => part && part !== "assist" && part !== "intent" && part !== "homeassistant");
-  return parts.slice(-2).join(" ") || name;
-}
-
 function isErrorText(text: string): boolean {
   return /^\s*fehler/i.test(text) || /"error"\s*:/.test(text);
 }
@@ -42,37 +52,35 @@ function callsOf(message: Message): ToolCallMeta[] {
   return Array.isArray(calls) ? calls : [];
 }
 
-function toAction(message: Message, calls: ToolCallMeta[]): Action | null {
-  if (message.role !== "tool") return null;
-  const parsed = toolBody(message.content);
-  const call = calls.find((item) => item.id && item.id === message.metadata?.tool_call_id);
-  const name = shortName(message.metadata?.name || parsed.name || call?.name || "");
-  const detail = [pretty(call?.arguments ?? ""), pretty(parsed.body)].filter(Boolean).join("\n");
-  return { id: message.id, name, detail, error: isErrorText(parsed.body) };
-}
-
 /** One user line, the tool calls that followed it, then the spoken answer. */
-function groupTurns(messages: Message[]): Turn[] {
+function groupTurns(messages: Message[], name: (raw: string) => string): Turn[] {
   const turns: Turn[] = [];
   let turn: Turn | null = null;
   let calls: ToolCallMeta[] = [];
   const push = () => {
-    if (turn && (turn.user || turn.reply || turn.actions.length > 0)) turns.push(turn);
+    if (turn && (turn.user || turn.reply || turn.calls.length > 0)) turns.push(turn);
   };
   for (const message of messages) {
     if (message.role === "user") {
       push();
       calls = [];
-      turn = { id: message.id, user: message, actions: [] };
+      turn = { id: message.id, user: message, calls: [] };
       continue;
     }
-    if (!turn) turn = { id: message.id, actions: [] };
+    if (!turn) turn = { id: message.id, calls: [] };
     const next = callsOf(message);
     if (next.length > 0) calls = next;
     if (!message.content.trim() && next.length > 0) continue;
-    const action = toAction(message, calls);
-    if (action) {
-      turn.actions.push(action);
+    if (message.role === "tool") {
+      const result = toolBody(message.content);
+      const call = calls.find((item) => item.id && item.id === message.metadata?.tool_call_id);
+      turn.calls.push({
+        id: message.id,
+        name: name(message.metadata?.name || result.name || call?.name || ""),
+        status: isErrorText(result.body) ? "error" : "ok",
+        input: parsed(call?.arguments ?? ""),
+        output: parsed(result.body),
+      });
       continue;
     }
     if (message.role === "assistant" && message.content.trim()) turn.reply = message;
@@ -81,113 +89,51 @@ function groupTurns(messages: Message[]): Turn[] {
   return turns;
 }
 
-function encodeWav(samples: Int16Array, rate: number): Blob {
-  const data = samples.length * 2;
-  const buffer = new ArrayBuffer(44 + data);
-  const view = new DataView(buffer);
-  const write = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+/** Steps, tokens and time of the run that answered this turn (newest runs only, see the API). */
+function runOf(turn: Turn, runs: Run[]): VeitChatRunMeta | null {
+  const asked = turn.user;
+  if (!asked) return null;
+  const at = Date.parse(asked.created_at);
+  let best: Run | null = null;
+  for (const run of runs) {
+    if (run.user_text.trim() !== asked.content.trim()) continue;
+    const distance = Math.abs(Date.parse(run.started_at) - at);
+    if (distance > RUN_MATCH_MS) continue;
+    if (!best || distance < Math.abs(Date.parse(best.started_at) - at)) best = run;
+  }
+  if (!best) return null;
+  const finished = best.finished_at ? Date.parse(best.finished_at) : NaN;
+  return {
+    steps: best.iterations,
+    tokens: best.input_tokens + best.output_tokens,
+    durationMs: Number.isFinite(finished) ? finished - Date.parse(best.started_at) : undefined,
   };
-  write(0, "RIFF");
-  view.setUint32(4, 36 + data, true);
-  write(8, "WAVE");
-  write(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true);
-  view.setUint32(28, rate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  write(36, "data");
-  view.setUint32(40, data, true);
-  let offset = 44;
-  for (const sample of samples) {
-    view.setInt16(offset, sample, true);
-    offset += 2;
-  }
-  return new Blob([buffer], { type: "audio/wav" }); // i18n-ignore: mime type
 }
 
-/** MediaRecorder output down to the 16 kHz mono WAV the recognizer reads. */
-async function toWav16k(blob: Blob): Promise<Blob> {
-  const context = new AudioContext();
-  try {
-    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-    const length = decoded.length;
-    const mono = new Float32Array(length);
-    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-      const data = decoded.getChannelData(channel);
-      for (let i = 0; i < length; i++) mono[i] += data[i] / decoded.numberOfChannels;
-    }
-    const rate = 16000;
-    const outLength = Math.max(1, Math.floor((mono.length * rate) / decoded.sampleRate));
-    const pcm = new Int16Array(outLength);
-    for (let i = 0; i < outLength; i++) {
-      const src = (i * decoded.sampleRate) / rate;
-      const index = Math.floor(src);
-      const frac = src - index;
-      const a = mono[index] ?? 0;
-      const b = mono[index + 1] ?? a;
-      const sample = Math.max(-1, Math.min(1, a + (b - a) * frac));
-      pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-    }
-    return encodeWav(pcm, rate);
-  } finally {
-    await context.close();
-  }
-}
-
-function Actions({ actions }: { actions: Action[] }) {
-  const { t, tf } = useI18n();
-  const [open, setOpen] = useState(false);
-  if (actions.length === 0) return null;
-  const label = tf(actions.length === 1 ? "chatAction" : "chatActions", { count: actions.length });
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <VeitButton type="button" variant="ghost" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <ChevronRight className={`size-4 ${open ? "rotate-90" : ""}`} aria-hidden />
-        {label}
-      </VeitButton>
-      {open && (
-        <div className="flex w-full flex-col gap-2">
-          {actions.map((action) => (
-            <pre
-              key={action.id}
-              className={`m-0 overflow-x-auto whitespace-pre-wrap rounded-xl bg-muted px-3 py-2 text-xs ${action.error ? "text-destructive" : "text-muted-foreground"}`}
-            >
-              {action.name ? `${action.name}\n` : ""}
-              {action.detail || t("error")}
-            </pre>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Chat transcript with a one-line composer. Speech plays only from the speaker button. */
-export function ChatPanel({ deviceId, historyVersion = 0 }: { deviceId: string; historyVersion?: number }) {
-  const { t } = useI18n();
+/** Chat with a chatbot: the same loop as the speaker, typed or spoken. Speech plays only from the speaker button. */
+export function ChatPanel({ device, historyVersion = 0 }: { device: Device; historyVersion?: number }) {
+  const { t, tf, locale } = useI18n();
+  const deviceId = device.id;
   const [messages, setMessages] = useState<Message[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [playing, setPlaying] = useState<{ id: string; loading: boolean } | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   const speech = useRef<Speech | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
 
-  const reload = useCallback(() => {
-    void adminApi.memory(deviceId).then((memory) => setMessages(memory.messages));
-  }, [deviceId, historyVersion]);
+  const load = useCallback(async () => {
+    const [memory, list] = await Promise.all([adminApi.memory(deviceId), adminApi.runs(deviceId).catch(() => ({ runs: [] }))]);
+    setMessages(memory.messages);
+    setRuns(list.runs);
+  }, [deviceId]);
 
-  useEffect(reload, [reload]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy, notice]);
+    load().catch((error: unknown) => setNotice(errorText(error)));
+  }, [load, historyVersion]);
 
   /** At most one voice output: stops the current one (loading or playing) and frees its blob URL. */
   const stopAudio = useCallback(() => {
@@ -200,20 +146,27 @@ export function ChatPanel({ deviceId, historyVersion = 0 }: { deviceId: string; 
 
   useEffect(() => stopAudio, [deviceId, stopAudio]);
 
-  const send = async (body: string) => {
-    const value = body.trim();
-    if (!value || busy) return;
-    setText("");
+  // Seconds counter while recording.
+  const recordingActive = recording !== null;
+  useEffect(() => {
+    if (!recordingActive) return;
+    const timer = window.setInterval(() => setRecording((seconds) => (seconds === null ? null : seconds + 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [recordingActive]);
+
+  const send = async (value: string) => {
+    if (!value || busy) return false;
     setBusy(true);
     setNotice(null);
     setMessages((current) => [...current, { id: "pending", role: "user", content: value, created_at: new Date().toISOString() }]);
     try {
       await adminApi.chat(deviceId, value);
-      const memory = await adminApi.memory(deviceId);
-      setMessages(memory.messages);
+      await load();
+      return true;
     } catch (error) {
       setMessages((current) => current.filter((message) => message.id !== "pending"));
       setNotice(errorText(error));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -265,7 +218,7 @@ export function ChatPanel({ deviceId, historyVersion = 0 }: { deviceId: string; 
       };
       media.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
-        setRecording(false);
+        setRecording(null);
         const blob = new Blob(chunks.current, { type: media.mimeType });
         void toWav16k(blob)
           .then((wav) => transcribe(wav))
@@ -278,92 +231,89 @@ export function ChatPanel({ deviceId, historyVersion = 0 }: { deviceId: string; 
       };
       recorder.current = media;
       media.start();
-      setRecording(true);
+      setRecording(0);
     } catch (error) {
       setNotice(micErrorText(error));
     }
   };
 
-  const turns = groupTurns(messages.filter((message) => message.id !== "pending"));
+  const speakButton = (message: Message) => {
+    const mine = playing?.id === message.id;
+    return (
+      <VeitIconButton
+        size="sm"
+        variant="ghost"
+        label={!mine ? t("chatSpeak") : playing.loading ? t("chatSpeakLoading") : t("chatStop")}
+        disabled={mine && playing.loading}
+        icon={!mine ? <Volume2 className="size-4" aria-hidden /> : playing.loading ? <VeitSpinner size="sm" /> : <Square className="size-4" aria-hidden />}
+        onClick={() => void speak(message)}
+      />
+    );
+  };
+
+  const turns = groupTurns(
+    messages.filter((message) => message.id !== "pending"),
+    (raw) => readableTool(raw, t),
+  );
   const pending = messages.find((message) => message.id === "pending");
-  const empty = turns.length === 0 && !pending;
+  const items: ReactNode[] = [];
+  for (const turn of turns) {
+    if (turn.user) {
+      items.push(
+        <VeitChatMessage key={`${turn.id}-q`} role="user" time={turn.user.created_at}>
+          {turn.user.content}
+        </VeitChatMessage>,
+      );
+    }
+    if (turn.calls.length > 0) items.push(<VeitChatToolCalls key={`${turn.id}-calls`} calls={turn.calls} run={runOf(turn, runs)} />);
+    if (turn.reply) {
+      items.push(
+        <VeitChatMessage key={`${turn.id}-a`} role="assistant" time={turn.reply.created_at} actions={speakButton(turn.reply)}>
+          {turn.reply.content}
+        </VeitChatMessage>,
+      );
+    }
+  }
+  if (pending) {
+    items.push(
+      <VeitChatMessage key="pending" role="user" time={pending.created_at}>
+        {pending.content}
+      </VeitChatMessage>,
+    );
+  }
+  if (busy) items.push(<VeitChatTyping key="typing" phrase={device.busy_phrase || undefined} stillPhrase={device.still_busy_phrase || undefined} />);
+  if (notice) {
+    items.push(
+      <VeitAlert key="notice" plain>
+        {notice}
+      </VeitAlert>,
+    );
+  }
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col gap-3 ${empty ? "justify-center" : ""}`}>
-      {!empty && (
-      <VeitScrollArea>
-      <div className="flex flex-col gap-4 px-1">
-        {turns.map((turn) => (
-          <div key={turn.id} className="flex flex-col gap-3">
-            {turn.user && (
-              <div className="flex justify-end">
-                <p className="m-0 max-w-md whitespace-pre-wrap rounded-3xl bg-primary px-4 py-2 text-sm text-primary-foreground">{turn.user.content}</p>
-              </div>
-            )}
-            <Actions actions={turn.actions} />
-            {turn.reply && (
-              <div className="flex max-w-md flex-col items-start gap-1">
-                <p className="m-0 whitespace-pre-wrap text-sm">{turn.reply.content}</p>
-                <VeitButton
-                  type="button"
-                  variant="ghost"
-                  aria-label={
-                    playing?.id !== turn.reply.id ? t("chatSpeak") : playing.loading ? t("chatSpeakLoading") : t("chatStop")
-                  }
-                  disabled={playing?.id === turn.reply.id && playing.loading}
-                  onClick={() => void speak(turn.reply!)}
-                >
-                  {playing?.id !== turn.reply.id ? (
-                    <Volume2 className="size-4" aria-hidden />
-                  ) : playing.loading ? (
-                    <VeitSpinner size="sm" />
-                  ) : (
-                    <Square className="size-4" aria-hidden />
-                  )}
-                </VeitButton>
-              </div>
-            )}
-          </div>
-        ))}
-        {pending && (
-          <div className="flex justify-end">
-            <p className="m-0 max-w-md whitespace-pre-wrap rounded-3xl bg-primary px-4 py-2 text-sm text-primary-foreground">{pending.content}</p>
-          </div>
-        )}
-        {busy && <p className="m-0 text-sm text-muted-foreground">…</p>}
-        <div ref={bottom} />
-      </div>
-      </VeitScrollArea>
-      )}
-      {notice && <VeitAlert plain>{notice}</VeitAlert>}
-      <form
-        className="flex items-center gap-2 rounded-full border border-border bg-muted/40 px-3 py-1.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send(text);
-        }}
-      >
-        <VeitInput
-          className="input-plain min-w-0 flex-1"
-          value={text}
-          placeholder={t("chatPlaceholder")}
-          disabled={busy}
-          aria-label={t("chatPlaceholder")}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <VeitButton
-          type="button"
-          variant={recording ? "destructive" : "secondary"}
-          aria-label={recording ? t("chatMicStop") : t("chatMic")}
-          disabled={busy}
-          onClick={() => void dictate()}
-        >
-          {recording ? <Square className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
-        </VeitButton>
-        <VeitButton type="submit" aria-label={t("chatSend")} disabled={busy || recording || text.trim() === ""}>
-          <ArrowUp className="size-4" aria-hidden />
-        </VeitButton>
-      </form>
-    </div>
+    <VeitChat locale={locale} ariaLabel={tf("chatWith", { name: device.name })}>
+      <VeitChatTranscript empty={<VeitChatEmpty icon={<Bot className="size-10" aria-hidden />} title={t("chatTitle")} description={t("chatHint")} />}>
+        {items}
+      </VeitChatTranscript>
+      <VeitChatComposer
+        value={text}
+        onValueChange={setText}
+        onSend={send}
+        busy={busy || recordingActive}
+        placeholder={t("chatPlaceholder")}
+        trailing={
+          <>
+            {recordingActive && <VeitStatusBadge variant="destructive">{tf("chatRecording", { seconds: recording })}</VeitStatusBadge>}
+            <VeitIconButton
+              variant={recordingActive ? "destructive" : "ghost"}
+              label={recordingActive ? t("chatMicStop") : t("chatMic")}
+              disabled={busy}
+              icon={recordingActive ? <Square className="size-4" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+              onClick={() => void dictate()}
+            />
+          </>
+        }
+      />
+    </VeitChat>
   );
 }

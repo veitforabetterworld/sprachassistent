@@ -23,6 +23,7 @@
     "@veit/react-admin": "workspace:*",
     "@veit/react-app-settings": "workspace:*",
     "@veit/react-auth": "workspace:*",
+    "@veit/react-chat": "workspace:*",
     "@veit/react-controls": "workspace:*",
     "@veit/react-dialog": "workspace:*",
     "@veit/react-dnd": "workspace:*",

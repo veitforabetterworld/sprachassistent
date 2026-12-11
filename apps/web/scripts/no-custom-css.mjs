@@ -9,6 +9,8 @@ const sources = [
   "./**/*.{tsx,ts}",
   "../../../veit-framework/packages/react-controls/src",
   "../../../veit-framework/packages/react-dialog/src",
+  "../../../veit-framework/packages/react-chat/src",
+  "../../../veit-framework/packages/react-dnd/src",
   "../../../veit-framework/packages/react-auth/src",
   "../../../veit-framework/packages/react-account/src",
   "../../../veit-framework/packages/react-api-keys/src",

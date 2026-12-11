@@ -124,6 +124,9 @@ importers:
       '@veit/react-auth':
         specifier: workspace:*
         version: link:../../veit-framework/packages/react-auth
+      '@veit/react-chat':
+        specifier: workspace:*
+        version: link:../../veit-framework/packages/react-chat
       '@veit/react-controls':
         specifier: workspace:*
         version: link:../../veit-framework/packages/react-controls
@@ -638,6 +641,33 @@ importers:
       '@types/react-dom':
         specifier: ^19.0.2
         version: 19.3.0(@types/react@19.3.0)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  veit-framework/packages/react-chat:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.5
+      '@types/react':
+        specifier: ^19.0.2
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.2
+        version: 19.3.0(@types/react@19.3.0)
+      '@veit/react-controls':
+        specifier: workspace:*
+        version: link:../react-controls
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.3.1)
       react:
         specifier: ^19.0.0
         version: 19.3.1

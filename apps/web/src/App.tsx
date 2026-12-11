@@ -52,8 +52,10 @@ export function App() {
           <Routes>
             <Route element={<SignedInLayout />}>
               <Route path="/chatbots" element={<DevicesPage />} />
+              <Route path="/chatbots/:id" element={<DevicesPage />} />
               <Route path="/api-schluessel" element={<KeysPage />} />
               <Route path="/werkzeuge" element={<McpPage />} />
+              <Route path="/werkzeuge/:id" element={<McpPage />} />
               <Route path="/ki-anbieter" element={<ProvidersPage />} />
             </Route>
             {/* Admin area from the framework (@veit/react-admin); /admin leads to the first tab. */}

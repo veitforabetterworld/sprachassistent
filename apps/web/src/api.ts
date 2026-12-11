@@ -76,6 +76,20 @@ export type Message = {
   created_at: string;
   metadata?: { tool_calls?: ToolCallMeta[]; name?: string; tool_call_id?: string };
 };
+/** A run of the agent loop (newest 20 per chatbot). */
+export type Run = {
+  id: string;
+  channel: string;
+  status: string;
+  user_text: string;
+  final_text: string;
+  iterations: number;
+  input_tokens: number;
+  output_tokens: number;
+  error: string;
+  started_at: string;
+  finished_at: string | null;
+};
 export type Health = { db: boolean; stt: boolean; voices: string[] };
 export type ToolEffect = "auto" | "confirm" | "deny";
 export type McpServer = {
@@ -118,7 +132,6 @@ export const adminApi = {
   status: () => admin<Health>("/status"),
   voices: async () => (await admin<{ voices: Voice[] }>("/voices")).voices,
 
-
   providers: async () => (await admin<{ providers: Provider[] }>("/providers")).providers,
   createProvider: (input: ProviderInput) => admin<Provider>("/providers", "POST", input),
   updateProvider: (id: string, input: ProviderInput) => admin<Provider>(`/providers/${id}`, "PUT", input),
@@ -137,22 +150,7 @@ export const adminApi = {
   deleteDevice: (id: string) => admin<null>(`/devices/${id}`, "DELETE"),
   chat: (id: string, text: string) =>
     admin<{ reply: string; ms: number; run_id: string | null; status: string }>(`/devices/${id}/chat`, "POST", { text }),
-  runs: (id: string) =>
-    admin<{
-      runs: {
-        id: string;
-        channel: string;
-        status: string;
-        user_text: string;
-        final_text: string;
-        iterations: number;
-        input_tokens: number;
-        output_tokens: number;
-        error: string;
-        started_at: string;
-        finished_at: string | null;
-      }[];
-    }>(`/devices/${id}/runs`),
+  runs: (id: string) => admin<{ runs: Run[] }>(`/devices/${id}/runs`),
   runSteps: (id: string) =>
     admin<{ steps: { seq: number; kind: string; name: string; payload: unknown; duration_ms: number; error: string }[] }>(`/runs/${id}`),
 

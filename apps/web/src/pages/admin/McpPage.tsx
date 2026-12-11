@@ -1,48 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ChevronRight, Plus, Settings, Wrench } from "lucide-react";
 import {
-  VEIT_SETTINGS_ACTIONS,
   VeitAlert,
   VeitButton,
   VeitEmptyState,
-  VeitField,
-  VeitInput,
+  VeitFilterBar,
+  VeitIconButton,
   VeitList,
   VeitListItem,
-  VeitSecretField,
-  VeitSelect,
   VeitPage,
-  VeitSettingsSection,
-  VeitSettingsToggleRow,
+  VeitSelect,
+  VeitSettingsSubsection,
+  VeitSplitView,
+  VeitSpinner,
   VeitStatusBadge,
+  type VeitStatusBadgeVariant,
 } from "@veit/react-controls";
-import { VeitOverlayDialog, VeitOverlayEditDialog, useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
-import { adminApi, codeText, errorText, type McpInput, type McpServer, type McpTool, type NativeTool, type ToolEffect } from "../../api";
+import { adminApi, codeText, errorText, type McpServer, type McpTool, type NativeTool, type ToolEffect } from "../../api";
 import type { MessageKey } from "../../i18n/de";
 import { useI18n } from "../../i18n";
+import { GROUP_LABEL, GROUP_ORDER, readableTool, toolGroup } from "../../tools";
 import { ErrorDetails } from "./ErrorDetails";
+import { McpEditDialog } from "./McpEditDialog";
 
-const PRESET_URL: Record<string, string> = {
-  homeassistant: "",
-  calendar: "https://calendarmcp.googleapis.com/mcp/v1",
-  gmail: "https://gmailmcp.googleapis.com/mcp/v1",
-  custom: "",
-};
-
-const PRESET_AUTH: Record<string, string> = {
-  homeassistant: "bearer",
-  calendar: "oauth",
-  gmail: "oauth",
-  custom: "none",
-};
-
-const PRESET_LABEL: Record<string, MessageKey> = {
-  homeassistant: "mcpPresetHa",
-  calendar: "mcpPresetCalendar",
-  gmail: "mcpPresetGmail",
-  custom: "mcpPresetCustom",
-};
+/** Route id of the built-in tools (next to the servers in the list). */
+const BUILTIN = "eingebaut";
 
 const EFFECTS: ToolEffect[] = ["auto", "confirm", "deny"];
 const EFFECT_LABEL: Record<ToolEffect, MessageKey> = {
@@ -50,140 +33,6 @@ const EFFECT_LABEL: Record<ToolEffect, MessageKey> = {
   confirm: "effectConfirm",
   deny: "effectDeny",
 };
-
-type Draft = McpInput;
-
-function emptyDraft(): Draft {
-  return { name: "", preset: "homeassistant", transport: "http", url: "", command: "", enabled: true, auth_type: "bearer", secret: "" };
-}
-
-function McpEditDialog({
-  open,
-  server,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  server: McpServer | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { t, tf } = useI18n();
-  const binding = useManagedOverlayDialogBinding(open, onClose);
-  const initial = useMemo<Draft>(
-    () =>
-      server
-        ? { name: server.name, preset: server.preset, transport: server.transport, url: server.url, command: server.command, enabled: server.enabled, auth_type: server.auth_type, secret: "" }
-        : emptyDraft(),
-    [server],
-  );
-  const [draft, setDraft] = useState<Draft>(initial);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  useEffect(() => {
-    if (open) {
-      setDraft(initial);
-      setError(null);
-    }
-  }, [open, initial]);
-  const { dirty, formBaseline } = useDialogFormBaseline({ draft, resolveBaseline: () => initial, resetDeps: [open, initial], track: open });
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      if (server) await adminApi.updateMcp(server.id, draft);
-      else await adminApi.createMcp(draft);
-      onSaved();
-    } catch (e) {
-      setError(errorText(e));
-      throw e;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <VeitOverlayEditDialog
-      binding={binding}
-      title={server ? server.name : t("mcpAdd")}
-      closeAriaLabel={t("close")}
-      variant="responsive"
-      size="sm"
-      disabled={saving}
-      blockBackdropClose={saving}
-      footerProps={{
-        busy: saving,
-        dirty,
-        formBaseline,
-        saveRequiresDirty: server !== null,
-        cancelLabel: t("cancel"),
-        saveLabel: server ? t("save") : t("add"),
-        onSave: save,
-        deleteAction: server
-          ? {
-              ariaLabel: t("mcpDelete"),
-              confirm: {
-                title: t("mcpDeleteTitle"),
-                message: tf("mcpDeleteText", { name: server.name }),
-                confirmLabel: t("delete"),
-                cancelLabel: t("cancel"),
-                destructive: true,
-              },
-              onDelete: async () => {
-                await adminApi.deleteMcp(server.id);
-                onSaved();
-              },
-            }
-          : undefined,
-      }}
-    >
-      <div className="flex flex-col gap-4">
-        <VeitField label={t("mcpPreset")} htmlFor="mcp-preset">
-          <VeitSelect
-            id="mcp-preset"
-            value={draft.preset}
-            disabled={saving}
-            onValueChange={(value) =>
-              setDraft((d) => ({
-                ...d,
-                preset: value,
-                url: d.url || PRESET_URL[value] || "",
-                auth_type: PRESET_AUTH[value] || "none",
-              }))
-            }
-            options={Object.keys(PRESET_LABEL).map((value) => ({ value, label: t(PRESET_LABEL[value]) }))}
-          />
-        </VeitField>
-        <VeitField label={t("name")} htmlFor="mcp-name">
-          <VeitInput id="mcp-name" value={draft.name} disabled={saving} onChange={(e) => set("name", e.target.value)} />
-        </VeitField>
-        <VeitField label={t("mcpUrl")} htmlFor="mcp-url" hint={t("mcpUrlHint")}>
-          <VeitInput id="mcp-url" value={draft.url} disabled={saving} onChange={(e) => set("url", e.target.value)} />
-        </VeitField>
-        {draft.auth_type === "bearer" && (
-          <VeitField label={t("mcpToken")} htmlFor="mcp-token" hint={server?.secret_set ? t("mcpTokenStored") : undefined}>
-            <VeitSecretField
-              key={server?.id ?? "new"}
-              id="mcp-token"
-              value={draft.secret}
-              onChange={(value) => set("secret", value)}
-              stored={server?.secret_set ?? false}
-              showLabel={t("showPassword")}
-              hideLabel={t("hidePassword")}
-              copyLabel={t("copy")}
-              copiedLabel={t("copied")}
-              disabled={saving}
-            />
-          </VeitField>
-        )}
-        {draft.transport === "stdio" && <p className="m-0 text-sm text-muted-foreground">{t("mcpStdio")}</p>}
-        <VeitSettingsToggleRow variant="embed" label={t("mcpEnabled")} checked={draft.enabled} disabled={saving} onCheckedChange={(v) => set("enabled", v)} />
-        {error && <VeitAlert>{error}</VeitAlert>}
-      </div>
-    </VeitOverlayEditDialog>
-  );
-}
 
 function effectOf(value: string | null): ToolEffect {
   return value === "confirm" || value === "deny" ? value : "auto";
@@ -195,176 +44,109 @@ function permissionOf(enabled: boolean, effect: string | null): Permission {
   return enabled ? effectOf(effect) : "off";
 }
 
-const GROUP_ORDER = ["home", "control", "calendar", "todo", "media", "time", "announce", "advanced", "other"] as const;
-type ToolGroup = (typeof GROUP_ORDER)[number];
-
-const GROUP_LABEL: Record<ToolGroup, MessageKey> = {
-  home: "mcpGroupHome",
-  control: "mcpGroupControl",
-  calendar: "mcpGroupCalendar",
-  todo: "mcpGroupTodo",
-  media: "mcpGroupMedia",
-  time: "mcpGroupTime",
-  announce: "mcpGroupAnnounce",
-  advanced: "mcpGroupAdvanced",
-  other: "mcpGroupOther",
-};
-
-const TOOL_LABEL: Record<string, MessageKey> = {
-  turnon: "toolTurnOn",
-  turnoff: "toolTurnOff",
-  setposition: "toolSetPosition",
-  stopmoving: "toolStopMoving",
-  cancelalltimers: "toolCancelTimers",
-  getevents: "toolGetEvents",
-  getlivecontext: "toolLiveContext",
-  getdatetime: "toolDateTime",
-  broadcast: "toolBroadcast",
-  medianext: "toolMediaNext",
-  mediaprevious: "toolMediaPrevious",
-  mediapause: "toolMediaPause",
-  mediaunpause: "toolMediaUnpause",
-  mediaplayermute: "toolMediaMute",
-  mediaplayerunmute: "toolMediaUnmute",
-  setvolume: "toolSetVolume",
-  setvolumerelative: "toolSetVolumeRelative",
-  getitems: "toolGetItems",
-  listadditem: "toolListAdd",
-  listcompleteitem: "toolListComplete",
-  listremoveitem: "toolListRemove",
-  search: "toolSearch",
-  getoverview: "toolOverview",
-  configgetautomation: "toolAutomationRead",
-  configsetautomation: "toolAutomationWrite",
-  calltool: "toolCall",
-  searchtools: "toolSearchTools",
-  getskillguide: "toolGuide",
-  reportissue: "toolReport",
-};
-
-function toolToken(name: string): string {
-  const last = name.split("__").pop() ?? name;
-  return last.replace(/^ha_/i, "").replace(/^hass/i, "").replace(/_/g, "").toLowerCase();
-}
-
-function toolGroup(name: string): ToolGroup {
-  const value = name.toLowerCase();
-  if (value.includes("ha-mcp-server-tool-search")) return "advanced";
-  if (value.includes("calendar")) return "calendar";
-  if (value.includes("todo")) return "todo";
-  if (value.includes("media")) return "media";
-  if (value.includes("datetime") || value.includes("__llm__")) return "time";
-  if (value.includes("livecontext")) return "home";
-  if (value.includes("broadcast") || value.includes("satellite")) return "announce";
-  if (value.includes("intent")) return "control";
-  return "other";
-}
-
-function readableTool(name: string, t: (key: MessageKey) => string): string {
-  const key = TOOL_LABEL[toolToken(name)];
-  if (key) return t(key);
-  const last = (name.split("__").pop() ?? name).replace(/^ha_/i, "").replace(/^hass/i, "");
-  const spaced = last.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : name;
-}
-
 function PermissionSelect({ value, onChange }: { value: Permission; onChange: (value: Permission) => void }) {
   const { t } = useI18n();
   return (
-    <div className="w-40">
-      <VeitSelect
-        value={value}
-        aria-label={t("mcpEffect")}
-        onValueChange={(next) => onChange(next as Permission)}
-        options={[...EFFECTS.map((effect) => ({ value: effect, label: t(EFFECT_LABEL[effect]) })), { value: "off", label: t("mcpToolOff") }]}
-      />
-    </div>
+    <VeitSelect
+      value={value}
+      aria-label={t("mcpEffect")}
+      onValueChange={(next) => onChange(next as Permission)}
+      options={[...EFFECTS.map((effect) => ({ value: effect, label: t(EFFECT_LABEL[effect]) })), { value: "off", label: t("mcpToolOff") }]}
+    />
   );
 }
 
-function ToolsDialog({
-  server,
-  tools,
-  onClose,
-  onEdit,
-  onPermission,
-}: {
-  server: McpServer | null;
-  tools: McpTool[];
-  onClose: () => void;
-  onEdit: () => void;
-  onPermission: (tool: McpTool, permission: Permission) => void;
-}) {
-  const { t, tf } = useI18n();
-  const binding = useManagedOverlayDialogBinding(server !== null, onClose);
+
+const PERMISSION_BADGE: Record<Exclude<Permission, "auto">, VeitStatusBadgeVariant> = {
+  confirm: "warning",
+  deny: "destructive",
+  off: "inactive",
+};
+const PERMISSION_LABEL: Record<Permission, MessageKey> = { ...EFFECT_LABEL, off: "mcpToolOff" };
+
+/** A tool with its permission; what does not run on its own also shows as a badge at the title. */
+function ToolRow({ title, permission, onChange }: { title: string; permission: Permission; onChange: (permission: Permission) => void }) {
+  const { t } = useI18n();
+  return (
+    <VeitListItem
+      title={title}
+      badge={
+        permission === "auto" ? undefined : (
+          <VeitStatusBadge size="sm" variant={PERMISSION_BADGE[permission]}>
+            {t(PERMISSION_LABEL[permission])}
+          </VeitStatusBadge>
+        )
+      }
+      trailing={<PermissionSelect value={permission} onChange={onChange} />}
+    />
+  );
+}
+
+/** The tools of one server, grouped, with a filter that stays on top. */
+function ServerTools({ server, tools, onPermission }: { server: McpServer; tools: McpTool[]; onPermission: (tool: McpTool, permission: Permission) => void }) {
+  const { t, tf, locale } = useI18n();
   const [filter, setFilter] = useState("");
-  useEffect(() => {
-    if (server) setFilter("");
-  }, [server]);
   const present = tools.filter((tool) => tool.present);
   const query = filter.trim().toLowerCase();
-  const visible = present.filter((tool) => {
-    if (!query) return true;
-    return readableTool(tool.name, t).toLowerCase().includes(query) || t(GROUP_LABEL[toolGroup(tool.name)]).toLowerCase().includes(query);
-  });
-  const count = present.length;
+  const visible = present.filter(
+    (tool) =>
+      !query ||
+      readableTool(tool.name, t).toLowerCase().includes(query) ||
+      t(GROUP_LABEL[toolGroup(tool.name)]).toLowerCase().includes(query),
+  );
   return (
-    <VeitOverlayDialog binding={binding} title={server?.name ?? ""} closeAriaLabel={t("close")} variant="responsive" size="lg">
-      {server && (
-        <div className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-muted-foreground">{tf(count === 1 ? "mcpToolCountOne" : "mcpToolCount", { count })}</p>
-          {server.last_error && (
-            <VeitAlert>{codeText(server.last_error)}</VeitAlert>
-          )}
-          <ErrorDetails detail={server.last_error_detail} />
-          <div className="flex flex-wrap gap-2">
-            {server.auth_type === "oauth" && (
-              <VeitButton variant="secondary" onClick={() => window.location.assign(`/v1/admin/mcp/${server.id}/oauth/start`)}>
-                {server.oauth_set ? t("mcpConnected") : t("mcpConnect")}
-              </VeitButton>
-            )}
-            <VeitButton variant="secondary" onClick={onEdit}>
-              {t("mcpEditServer")}
-            </VeitButton>
-          </div>
-          {server.transport === "stdio" && <p className="m-0 text-sm text-muted-foreground">{t("mcpStdio")}</p>}
-          <VeitInput value={filter} placeholder={t("mcpFilter")} aria-label={t("mcpFilter")} onChange={(event) => setFilter(event.target.value)} />
-          {present.length === 0 && <VeitEmptyState embedded title={t("mcpNoTools")} />}
-          {present.length > 0 && visible.length === 0 && <p className="m-0 text-sm text-muted-foreground">{t("mcpNoMatch")}</p>}
+    <div className="flex flex-col gap-4">
+      {server.last_error && <VeitAlert>{codeText(server.last_error)}</VeitAlert>}
+      <ErrorDetails detail={server.last_error_detail} />
+      {server.transport === "stdio" && <VeitAlert variant="info">{t("mcpStdio")}</VeitAlert>}
+      {present.length === 0 ? (
+        <VeitEmptyState variant="embedded" title={t("mcpNoTools")} />
+      ) : (
+        <>
+          <VeitFilterBar
+            sticky
+            locale={locale}
+            search={{ value: filter, onChange: setFilter, placeholder: t("mcpFilter") }}
+            count={tf(visible.length === 1 ? "mcpToolCountOne" : "mcpToolCount", { count: visible.length })}
+          />
+          {visible.length === 0 && <VeitEmptyState variant="embedded" title={t("mcpNoMatch")} />}
           {GROUP_ORDER.map((group) => {
             const rows = visible.filter((tool) => toolGroup(tool.name) === group);
             if (rows.length === 0) return null;
             return (
-              <div key={group} className="flex flex-col gap-2">
-                <p className="m-0 text-sm font-medium text-foreground">{t(GROUP_LABEL[group])}</p>
+              <VeitSettingsSubsection key={group} title={t(GROUP_LABEL[group])}>
                 <VeitList>
                   {rows.map((tool) => (
-                    <VeitListItem
+                    <ToolRow
                       key={`${tool.server_id}-${tool.name}`}
                       title={readableTool(tool.name, t)}
-                      trailing={
-                        <PermissionSelect value={permissionOf(tool.enabled, tool.effect)} onChange={(permission) => onPermission(tool, permission)} />
-                      }
+                      permission={permissionOf(tool.enabled, tool.effect)}
+                      onChange={(permission) => onPermission(tool, permission)}
                     />
                   ))}
                 </VeitList>
-              </div>
+              </VeitSettingsSubsection>
             );
           })}
-        </div>
+        </>
       )}
-    </VeitOverlayDialog>
+    </div>
   );
 }
 
+/**
+ * Tool servers (MCP) and built-in tools (`/werkzeuge/:id`): the list of servers next to the tools of the chosen one,
+ * or as pages of their own on a narrow screen. Each tool gets a permission (active, ask, blocked, off).
+ */
 export function McpPage() {
-  const { t, tf } = useI18n();
+  const { t, tf, locale } = useI18n();
+  const { id } = useParams();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [servers, setServers] = useState<McpServer[]>([]);
+  const [servers, setServers] = useState<McpServer[] | null>(null);
   const [tools, setTools] = useState<McpTool[]>([]);
   const [native, setNative] = useState<NativeTool[]>([]);
   const [editing, setEditing] = useState<McpServer | "new" | null>(null);
-  const [browsingId, setBrowsingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -446,79 +228,117 @@ export function McpPage() {
     }
   };
 
-  const browsing = servers.find((server) => server.id === browsingId) ?? null;
-  const nativeLabel = () => t("nativeResearch");
+  if (servers === null) {
+    return (
+      <VeitPage width="wide">
+        {notice ? <VeitAlert>{notice}</VeitAlert> : <VeitSpinner label={t("loading")} />}
+      </VeitPage>
+    );
+  }
+
+  const server = servers.find((item) => item.id === id) ?? null;
+  if (id && id !== BUILTIN && !server) return <Navigate to="/werkzeuge" replace />;
   const chevron = <ChevronRight className="size-4 text-muted-foreground" aria-hidden />;
+  const toolCount = (count: number) => tf(count === 1 ? "mcpToolCountOne" : "mcpToolCount", { count });
+  const countOf = (item: McpServer) => tools.filter((tool) => tool.server_id === item.id && tool.present).length;
+  const statusOf = (item: McpServer) => (item.last_error ? t("error") : item.status);
+  const statusBadge = (item: McpServer) => (
+    <VeitStatusBadge size="sm" variant={item.last_error ? "destructive" : item.enabled ? "success" : "inactive"}>
+      {statusOf(item)}
+    </VeitStatusBadge>
+  );
+
+  const detailHeader = server
+    ? {
+        title: server.name,
+        meta: [statusOf(server), toolCount(countOf(server))],
+        actions: (
+          <>
+            {server.auth_type === "oauth" && (
+              <VeitButton variant="secondary" onClick={() => window.location.assign(`/v1/admin/mcp/${server.id}/oauth/start`)}>
+                {server.oauth_set ? t("mcpConnected") : t("mcpConnect")}
+              </VeitButton>
+            )}
+            <VeitButton variant="secondary" onClick={() => setEditing(server)}>
+              <Settings className="size-4" aria-hidden />
+              {t("mcpEditServer")}
+            </VeitButton>
+          </>
+        ),
+      }
+    : id === BUILTIN
+      ? { title: t("nativeTitle"), meta: t("nativeHint") }
+      : undefined;
+
+  const detail = server ? (
+    <ServerTools key={server.id} server={server} tools={tools.filter((tool) => tool.server_id === server.id)} onPermission={(tool, permission) => void saveTool(tool, permission)} />
+  ) : id === BUILTIN ? (
+    <VeitList>
+      {native.map((tool) => (
+        <ToolRow
+          key={tool.name}
+          title={t("nativeResearch")}
+          permission={permissionOf(tool.enabled, tool.effect)}
+          onChange={(permission) => void saveNative(tool, permission)}
+        />
+      ))}
+    </VeitList>
+  ) : null;
 
   return (
-    <VeitPage width="narrow">
+    <VeitPage width="wide" fill>
       {notice && <VeitAlert variant="info">{notice}</VeitAlert>}
-      <VeitSettingsSection
-        title={t("mcpTitle")}
-        description={t("mcpHint")}
-      >
-        <div className="flex flex-col gap-4">
-          {servers.length === 0 ? (
-            <VeitEmptyState embedded title={t("mcpEmpty")} />
-          ) : (
-            <VeitList>
-              {servers.map((server) => {
-                const count = tools.filter((tool) => tool.server_id === server.id && tool.present).length;
-                const countLabel = tf(count === 1 ? "mcpToolCountOne" : "mcpToolCount", { count });
-                return (
-                  <VeitListItem
-                    key={server.id}
-                    title={server.name}
-                    meta={refreshing && count === 0 ? t("mcpLoading") : countLabel}
-                    badge={
-                      <VeitStatusBadge variant={server.last_error ? "destructive" : server.enabled ? "success" : "inactive"}>
-                        {server.last_error ? t("error") : tf("mcpStatus", { status: server.status })}
-                      </VeitStatusBadge>
-                    }
-                    trailing={chevron}
-                    onClick={() => setBrowsingId(server.id)}
-                  />
-                );
-              })}
-            </VeitList>
-          )}
-          <div className={VEIT_SETTINGS_ACTIONS}>
-            <VeitButton onClick={() => setEditing("new")}>{t("mcpAdd")}</VeitButton>
-          </div>
-        </div>
-      </VeitSettingsSection>
-      <VeitSettingsSection title={t("nativeTitle")}>
-        <VeitList>
-          {native.map((tool) => (
-            <VeitListItem
-              key={tool.name}
-              title={nativeLabel()}
-              trailing={<PermissionSelect value={permissionOf(tool.enabled, tool.effect)} onChange={(permission) => void saveNative(tool, permission)} />}
-            />
-          ))}
-        </VeitList>
-      </VeitSettingsSection>
-      <ToolsDialog
-        server={browsing}
-        tools={tools.filter((tool) => tool.server_id === browsingId)}
-        onClose={() => setBrowsingId(null)}
-        onEdit={() => {
-          if (!browsing) return;
-          setEditing(browsing);
-          setBrowsingId(null);
+      <VeitSplitView
+        fill
+        locale={locale}
+        listHeader={{
+          title: t("mcpTitle"),
+          meta: t("mcpHint"),
+          actions: <VeitIconButton label={t("mcpAdd")} icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditing("new")} />,
         }}
-        onPermission={(tool, permission) => void saveTool(tool, permission)}
+        list={
+          <VeitList>
+            {servers.map((item) => {
+              const count = countOf(item);
+              return (
+                <VeitListItem
+                  key={item.id}
+                  title={item.name}
+                  badge={statusBadge(item)}
+                  meta={[refreshing && count === 0 ? t("mcpLoading") : toolCount(count)]}
+                  selected={item.id === id}
+                  trailing={chevron}
+                  link={<Link to={`/werkzeuge/${item.id}`} />}
+                />
+              );
+            })}
+            {servers.length === 0 && <VeitEmptyState variant="embedded" title={t("mcpEmpty")} />}
+            <VeitListItem
+              title={t("nativeTitle")}
+              meta={[toolCount(native.length)]}
+              selected={id === BUILTIN}
+              trailing={chevron}
+              link={<Link to={`/werkzeuge/${BUILTIN}`} />}
+            />
+          </VeitList>
+        }
+        selectedId={id ?? null}
+        onBack={() => navigate("/werkzeuge")}
+        detailHeader={detailHeader}
+        detail={detail}
+        emptyDetail={<VeitEmptyState icon={<Wrench className="size-10" aria-hidden />} title={t("mcpPick")} description={t("mcpPickText")} />}
       />
       <McpEditDialog
         open={editing !== null}
         server={editing === "new" ? null : editing}
         onClose={() => setEditing(null)}
         onSaved={() => {
-          const id = editing !== "new" && editing ? editing.id : null;
+          const saved = editing !== "new" && editing ? editing.id : null;
           setEditing(null);
           void (async () => {
             const list = await load();
-            await refreshServers(id ? list.filter((server) => server.id === id) : list);
+            await refreshServers(saved ? list.filter((item) => item.id === saved) : list);
+            if (saved && !list.some((item) => item.id === saved)) navigate("/werkzeuge");
           })();
         }}
       />

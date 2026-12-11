@@ -4,6 +4,7 @@ import {
   VEIT_SETTINGS_ACTIONS,
   VeitAlert,
   VeitButton,
+  VeitCountBadge,
   VeitField,
   VeitInput,
   VeitList,
@@ -281,7 +282,18 @@ function ProviderEditDialog({
 }
 
 /** A provider; the grip changes the order, a click opens the dialog. */
-function ProviderRow({ provider, dragDisabled, onClick }: { provider: Provider; dragDisabled: boolean; onClick: () => void }) {
+function ProviderRow({
+  provider,
+  rank,
+  dragDisabled,
+  onClick,
+}: {
+  provider: Provider;
+  /** Place in the fallback order, from 1. */
+  rank: number;
+  dragDisabled: boolean;
+  onClick: () => void;
+}) {
   const { t, tf } = useI18n();
   const ready = provider.enabled && (provider.api_key_set || isLocal(provider.base_url));
   return (
@@ -305,8 +317,9 @@ function ProviderRow({ provider, dragDisabled, onClick }: { provider: Provider; 
     >
       <VeitListItem
         as="div"
+        leading={<VeitCountBadge count={rank} aria-label={tf("providerRank", { rank })} />}
         title={provider.name}
-        meta={tf("providerMeta", { model: provider.model })}
+        meta={[{ code: provider.model }]}
         badge={
           <VeitStatusBadge variant={!provider.enabled ? "inactive" : ready ? "success" : "warning"}>
             {!provider.enabled
@@ -373,7 +386,7 @@ export function ProvidersPage() {
   return (
     <VeitPage width="narrow">
       {notice && <VeitAlert>{notice}</VeitAlert>}
-      <VeitSettingsSection title={t("providersTitle")}>
+      <VeitSettingsSection title={t("providersTitle")} description={t("providersHint")}>
         <div className="flex flex-col gap-4">
           <VeitSortableVerticalList
             sortableIds={providers?.map((provider) => provider.id) ?? []}
@@ -383,10 +396,11 @@ export function ProvidersPage() {
             }}
             sortableChildren={
               <VeitList>
-                {providers?.map((provider) => (
+                {providers?.map((provider, index) => (
                   <ProviderRow
                     key={provider.id}
                     provider={provider}
+                    rank={index + 1}
                     dragDisabled={(providers?.length ?? 0) < 2}
                     onClick={() => setEditing(provider)}
                   />
