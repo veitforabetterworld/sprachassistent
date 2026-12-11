@@ -117,6 +117,7 @@ export function DevicesPage() {
               <VeitListItem
                 key={d.id}
                 title={d.name}
+                description={d.persona.trim() || undefined}
                 meta={[voiceOf(d), tf("metaSpeed", { speed: d.speed }), tf("metaProvider", { provider: providerOf(d) })]}
                 selected={d.id === id}
                 trailing={chevron}

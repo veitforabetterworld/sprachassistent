@@ -251,7 +251,8 @@ export function McpPage() {
   const detailHeader = server
     ? {
         title: server.name,
-        meta: [statusOf(server), toolCount(countOf(server))],
+        badge: statusBadge(server),
+        meta: toolCount(countOf(server)),
         actions: (
           <>
             {server.auth_type === "oauth" && (
@@ -267,7 +268,7 @@ export function McpPage() {
         ),
       }
     : id === BUILTIN
-      ? { title: t("nativeTitle"), meta: t("nativeHint") }
+      ? { title: t("nativeTitle"), subtitle: t("nativeHint") }
       : undefined;
 
   const detail = server ? (
