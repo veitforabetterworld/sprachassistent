@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fas
 import { z } from "zod";
 import { getAuthUser } from "@veit/auth-server/fastify";
 import { pool } from "./db/client.js";
-import { HttpError, parse, toVoice } from "./http.js";
+import { HttpError, logError, parse, toVoice } from "./http.js";
 import { finishOAuth, startOAuth } from "./oauth.js";
 import { credentialsBox } from "./secrets.js";
 
@@ -130,7 +130,7 @@ export function registerMcpRoutes(app: FastifyInstance, base: string, signedIn: 
       return await startOAuth(req, reply, userId(req), parse(uuid, param(req, "id")));
     } catch (error) {
       const code = error instanceof HttpError ? error.code : "internal";
-      if (!(error instanceof HttpError)) console.error(error);
+      if (!(error instanceof HttpError)) logError(error, "oauth start failed");
       return reply.redirect(`/werkzeuge?oauth=error&code=${encodeURIComponent(code)}`);
     }
   });

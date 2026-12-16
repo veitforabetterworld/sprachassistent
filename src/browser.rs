@@ -179,7 +179,7 @@ async fn serve_proxy(listener: TcpListener) {
             Ok((conn, _)) => {
                 tokio::spawn(async move {
                     if let Err(e) = tunnel(conn).await {
-                        tracing::debug!("Browser-Proxy: {e:#}");
+                        tracing::debug!("Browser-Proxy: {}", crate::logsafe::error(&e));
                     }
                 });
             }

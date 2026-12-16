@@ -298,9 +298,9 @@ export const en: Record<MessageKey, string> = {
   privHostingText1:
     "The voice assistant runs on the operator's own hardware (a Raspberry Pi) in Germany, behind the nginx web server; the database (PostgreSQL) is on the same device. No external hosting provider is used.",
   privHostingText2:
-    "nginx writes a common access log for every request: IP address, time, requested address, status code and user agent (browser or device). Before database changes during an update, the server makes a backup on the same device; the ten most recent are kept.",
+    "nginx writes a common access log for every request: IP address, time, requested address, status code and user agent (browser or device). Before database changes during an update, the server makes a backup on the same device.",
   privHostingText3:
-    "The voice server also writes an operating log on the same device. It contains the recognized text of each voice recording and the chatbot's replies, so that errors can be traced.",
+    "The voice server and the web API also write an operating log on the same device. It contains only details of the process, such as which chatbot, how long recognition took, how long a text was, and error codes. Recognized texts, replies, and the inputs and results of tools (e.g. e-mails, appointments, search terms) are not in it.",
   privAccountTitle: "Sign-in with the central account",
   privAccountText1:
     "The admin area is used by people who sign in with the central account at account.plenivo.de (same operator, own server) and have access to the voice assistant there. At sign-in the voice assistant takes over account ID, email address, first and last name, profile picture, language and the roles for this service (of these it only stores whether you are an admin).",
@@ -350,10 +350,11 @@ export const en: Record<MessageKey, string> = {
     "The admin area uses the browser's microphone only with your consent through the browser's prompt (Art. 6(1)(a) GDPR); you can withdraw it at any time in the browser's settings.",
   privRetentionTitle: "Retention",
   privRetentionText1:
-    "Audio is not stored. Of each chatbot's conversation the last 1000 messages are kept; the server deletes older ones automatically.",
+    "Audio is not stored. The server deletes a chatbot's conversation and run logs automatically after 30 days (and keeps at most the last 1000 messages per chatbot); you can delete them earlier in the admin area.",
   privRetentionText2:
-    "Memory, run logs, chatbots, AI providers and tool servers are kept until you delete them, at most as long as your account in the voice assistant exists; when the account is deleted, they are deleted with it. A session ends when you sign out or when it expires.",
-  privRetentionText3: "Of the database backups the ten most recent are kept; older ones are deleted.",
+    "Memory, chatbots, AI providers and tool servers are kept until you delete them, at most as long as your account in the voice assistant exists; when the account is deleted, they are deleted with it right away. Expired sessions and unfinished Google sign-ins are deleted at the latest one day after they expire.",
+  privRetentionText3:
+    "Access and operating logs are deleted after 30 days. Database backups are deleted after 30 days, the most recent one is always kept; deleted data can therefore remain in them for up to 30 days.",
   privRightsTitle: "Your rights",
   privRightsText1:
     "You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18) and data portability (Art. 20), and the right to object to processing based on legitimate interests (Art. 21). You can withdraw consent at any time with effect for the future (Art. 7(3)).",

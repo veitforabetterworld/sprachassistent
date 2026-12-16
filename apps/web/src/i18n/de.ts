@@ -296,9 +296,9 @@ export const de = {
   privHostingText1:
     "Der Sprachassistent läuft auf eigener Hardware des Betreibers (einem Raspberry Pi) in Deutschland. Davor steht der Webserver nginx, die Datenbank (PostgreSQL) liegt auf demselben Gerät. Ein externer Hosting-Dienstleister wird nicht eingesetzt.",
   privHostingText2:
-    "nginx schreibt bei jedem Aufruf ein übliches Zugriffsprotokoll: IP-Adresse, Zeitpunkt, aufgerufene Adresse, Statuscode und User-Agent (Browser bzw. Gerät). Vor Änderungen an der Datenbank bei einem Update legt der Server eine Sicherung auf demselben Gerät an; die neuesten zehn bleiben erhalten.",
+    "nginx schreibt bei jedem Aufruf ein übliches Zugriffsprotokoll: IP-Adresse, Zeitpunkt, aufgerufene Adresse, Statuscode und User-Agent (Browser bzw. Gerät). Vor Änderungen an der Datenbank bei einem Update legt der Server eine Sicherung auf demselben Gerät an.",
   privHostingText3:
-    "Der Sprachserver schreibt außerdem ein Betriebsprotokoll auf demselben Gerät. Darin stehen der erkannte Text jeder Sprachaufnahme und die Antworten des Chatbots, damit sich Fehler nachvollziehen lassen.",
+    "Sprachserver und Web-API schreiben außerdem ein Betriebsprotokoll auf demselben Gerät. Darin stehen nur Angaben zum Ablauf, etwa welcher Chatbot, wie lange die Erkennung dauerte, wie lang ein Text war und Fehlercodes. Erkannte Texte, Antworten, Eingaben und Ergebnisse von Werkzeugen (z. B. E-Mails, Termine, Suchbegriffe) stehen nicht darin.",
   privAccountTitle: "Anmeldung über das zentrale Konto",
   privAccountText1:
     "Den Adminbereich nutzt, wer sich mit dem zentralen Konto unter account.plenivo.de anmeldet (gleicher Betreiber, eigener Server) und dort für den Sprachassistenten freigeschaltet ist. Bei der Anmeldung übernimmt der Sprachassistent Konto-ID, E-Mail-Adresse, Vor- und Nachname, Profilbild, Sprache und die Rollen für diesen Dienst (gespeichert wird daraus nur, ob du Admin bist).",
@@ -348,10 +348,11 @@ export const de = {
     "Das Mikrofon im Browser nutzt der Adminbereich nur mit deiner Einwilligung über die Abfrage des Browsers (Art. 6 Abs. 1 lit. a DSGVO); du kannst sie in den Einstellungen des Browsers jederzeit widerrufen.",
   privRetentionTitle: "Speicherdauer",
   privRetentionText1:
-    "Audio wird nicht gespeichert. Vom Gesprächsverlauf bleiben je Chatbot die letzten 1000 Nachrichten, ältere löscht der Server automatisch.",
+    "Audio wird nicht gespeichert. Gesprächsverlauf und Ablaufprotokolle eines Chatbots löscht der Server nach 30 Tagen automatisch (und behält je Chatbot höchstens die letzten 1000 Nachrichten); du kannst sie vorher im Adminbereich löschen.",
   privRetentionText2:
-    "Gedächtnis, Ablaufprotokolle, Chatbots, KI-Anbieter und Werkzeug-Server bleiben, bis du sie löschst, längstens solange dein Konto im Sprachassistenten besteht; wird das Konto gelöscht, werden sie mitgelöscht. Eine Sitzung endet mit der Abmeldung oder wenn sie abläuft.",
-  privRetentionText3: "Von den Sicherungen der Datenbank bleiben die neuesten zehn, ältere werden gelöscht.",
+    "Das Gedächtnis, Chatbots, KI-Anbieter und Werkzeug-Server bleiben, bis du sie löschst, längstens solange dein Konto im Sprachassistenten besteht; wird das Konto gelöscht, werden sie sofort mitgelöscht. Abgelaufene Sitzungen und angefangene Google-Anmeldungen werden spätestens einen Tag nach Ablauf gelöscht.",
+  privRetentionText3:
+    "Zugriffs- und Betriebsprotokolle werden nach 30 Tagen gelöscht. Sicherungen der Datenbank werden nach 30 Tagen gelöscht, die neueste bleibt immer erhalten; Gelöschtes kann darin also noch bis zu 30 Tage stehen.",
   privRightsTitle: "Deine Rechte",
   privRightsText1:
     "Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20) sowie das Recht, einer Verarbeitung auf Grundlage berechtigter Interessen zu widersprechen (Art. 21). Eine Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen (Art. 7 Abs. 3).",

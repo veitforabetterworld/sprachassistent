@@ -8,6 +8,7 @@ pub mod config;
 pub mod context;
 pub mod failure;
 pub mod llm;
+pub mod logsafe;
 pub mod mcp;
 pub mod page;
 pub mod phrases;

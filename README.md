@@ -117,6 +117,10 @@ deploy/host/         Was der Sprachserver auf dem Host braucht: Modelle, SearXNG
 
 In `.env` (Docker, lokal) stehen nur Datenbank und `CREDENTIALS_KEY` (Vorlage `.env.example`); auf dem Pi stattdessen Instanz-Datei, `STATE_DIR/env` und `STATE_DIR/keys/master.key` (siehe Pi-Betrieb). Alles andere liegt in der Datenbank und wird im Adminbereich gepflegt (Chatbots, API-Schlüssel mit der Berechtigung `device.talk`, Werkzeuge, KI-Modelle, Einstellungen, Benutzer).
 
+### Datenschutz in Protokollen
+
+Sprachserver und Web-API schreiben ins Prozessprotokoll (pm2/journald, Docker-Logs) nur Metadaten: Gerät, Dauer, Länge eines Texts, Tokens, Fehlercodes (`src/logsafe.rs`, `logError` in `apps/api/src/http.ts`). Erkannter Text, Antworten, Werkzeug-Eingaben und -Ergebnisse, Prompts, Suchanfragen und aufgerufene Adressen stehen nicht darin; Fehler erscheinen nur mit Code, HTTP-Status oder Art. Wer Inhalte zum Debuggen braucht, startet lokal mit `LOG_CONTENT=1`; die Variable ist standardmäßig aus und wird in Produktion nie gesetzt (auch nicht in der Instanz-Datei oder `STATE_DIR/env`). Was ein Chatbot gesagt hat, zeigt der Adminbereich (Verlauf und Abläufe, 30 Tage).
+
 ### Konten
 
 Angemeldet wird über das zentrale Konto auf `account.plenivo.de` (Single Sign-on, `veit-framework/docs/sso.md`; `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, Redirect-URI `<PUBLIC_URL bzw. https://DOMAIN>/v1/auth/callback`). Name, E-Mail, Profilbild, Passwort und Zwei-Faktor verwaltet jede Person dort. Den Sprachassistenten nutzen darf, wer im Projekt „sprachassistent“ die Rolle `user` hat; ohne sie endet die Anmeldung auf `/anmelden?sso_error=no_access`. Admin ist, wer die Rolle `admin` hat; das wird bei jeder Anmeldung übernommen. Die Benutzerseite zeigt die Konten und kann sie löschen. Nur im Notfall (oder beim Self-Hosting ohne zentrales Konto) schaltet `LOCAL_LOGIN=1` die lokale Anmeldung mit Passwort wieder ein; Admin wird man dann nur per SQL. Die ESP-Firmware ist davon nicht betroffen: sie meldet sich mit ihrem API-Schlüssel an.

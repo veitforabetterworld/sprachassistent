@@ -1,5 +1,6 @@
 import { createSecretBox, loadMasterKey } from "@veit/secret-box";
 import "./env.js";
+import { logError } from "./http.js";
 
 /**
  * Provider keys, tool server tokens and secret settings (@veit/secret-box, `enc1:`). The key is
@@ -38,7 +39,7 @@ export function openSecret(stored: string): string {
   try {
     return credentialsBox.decrypt(stored);
   } catch (error) {
-    console.error(error);
+    logError(error, "secret not readable");
     return "";
   }
 }

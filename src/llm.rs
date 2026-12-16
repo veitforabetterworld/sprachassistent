@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::failure::{self, failure, llm_status_code};
+use crate::logsafe;
 use crate::secrets::redact;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -749,7 +750,7 @@ impl ChatModel for Llm {
                     return Ok(sse_tokens(resp, p.name.clone()));
                 }
                 Err(e) => {
-                    tracing::warn!("{} fehlgeschlagen: {}", p.name, redact(&format!("{e:#}")));
+                    tracing::warn!("{} fehlgeschlagen: {}", p.name, logsafe::error(&e));
                     errors.push(attempt(p, &e));
                 }
             }
@@ -770,7 +771,7 @@ impl ChatModel for Llm {
             match self.ask(p, messages, tools, json_mode, force_tool).await {
                 Ok(turn) => return Ok(turn),
                 Err(e) => {
-                    tracing::warn!("{} fehlgeschlagen: {}", p.name, redact(&format!("{e:#}")));
+                    tracing::warn!("{} fehlgeschlagen: {}", p.name, logsafe::error(&e));
                     errors.push(attempt(p, &e));
                 }
             }
@@ -814,7 +815,7 @@ impl ChatModel for Llm {
                             return Ok(salvaged_turn(p, call));
                         }
                     }
-                    tracing::warn!("{} fehlgeschlagen: {}", p.name, redact(&format!("{e:#}")));
+                    tracing::warn!("{} fehlgeschlagen: {}", p.name, logsafe::error(&e));
                     errors.push(attempt(p, &e));
                 }
             }

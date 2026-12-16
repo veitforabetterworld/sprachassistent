@@ -30,6 +30,27 @@ export function errorBody(error: HttpError) {
   };
 }
 
+/**
+ * What an unexpected error may put in the process log: type, code, message and stack. PostgreSQL adds `detail`
+ * ("Key (x)=(value) already exists"), `where` and the like, which can quote stored content; they stay out. With
+ * LOG_CONTENT=1 (debugging only, never in production, README "Datenschutz") the whole error is logged.
+ */
+export function safeError(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) return { type: typeof error };
+  const code = (error as { code?: unknown }).code;
+  return {
+    type: error.name,
+    ...(typeof code === "string" ? { code } : {}),
+    message: error.message,
+    stack: error.stack,
+  };
+}
+
+export function logError(error: unknown, context: string): void {
+  if (process.env.LOG_CONTENT === "1") console.error(context, error);
+  else console.error(context, JSON.stringify(safeError(error)));
+}
+
 const INVALID_JSON = new Set(["FST_ERR_CTP_INVALID_JSON_BODY", "SPA_INVALID_JSON"]);
 
 /**
@@ -46,8 +67,7 @@ export function registerErrorHandlers(app: FastifyInstance, notFound: (req: Fast
     if (fastifyError.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
       return reply.status(413).send({ code: "too_large", detail: "request body too large" });
     }
-    req.log.error({ err: error }, "request failed");
-    console.error(error);
+    logError(error, "request failed");
     return reply.status(500).send({ code: "internal" });
   });
   app.setNotFoundHandler(notFound);

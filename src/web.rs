@@ -9,6 +9,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 
 use crate::browser::Browser;
+use crate::logsafe;
 use crate::page;
 
 /// Pages are read up to this size; the head alone of a news page can take 200 KB.
@@ -117,7 +118,11 @@ impl Reader {
         match browser.render(url).await {
             Ok(rendered) => Ok(rendered),
             Err(e) => {
-                tracing::warn!("Browser für {url}: {e:#}");
+                if logsafe::content_enabled() {
+                    tracing::warn!("Browser für {url}: {}", logsafe::error(&e));
+                } else {
+                    tracing::warn!("Browser: {}", logsafe::error(&e));
+                }
                 plain
             }
         }

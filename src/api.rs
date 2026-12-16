@@ -30,6 +30,7 @@ use crate::assistant::Assistant;
 use crate::audio;
 use crate::failure::{self, Failure};
 use crate::llm::{ChatMessage, Provider, ToolDef};
+use crate::logsafe;
 use crate::mcp;
 use crate::phrases;
 use crate::sentences::SentenceSplitter;
@@ -85,7 +86,11 @@ impl ApiError {
 
     /// A coded error keeps its code and detail; anything else is only "internal" outside the log.
     fn of(status: StatusCode, e: anyhow::Error) -> Self {
-        tracing::warn!("{e:#}");
+        tracing::warn!("{}", logsafe::error(&e));
+        Self::coded(status, e)
+    }
+
+    fn coded(status: StatusCode, e: anyhow::Error) -> Self {
         match e.chain().find_map(|cause| cause.downcast_ref::<Failure>()) {
             Some(f) => Self {
                 status,
@@ -110,8 +115,8 @@ impl IntoResponse for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(e: anyhow::Error) -> Self {
-        tracing::error!("{e:#}");
-        Self::of(StatusCode::INTERNAL_SERVER_ERROR, e)
+        tracing::error!("{}", logsafe::error(&e));
+        Self::coded(StatusCode::INTERNAL_SERVER_ERROR, e)
     }
 }
 
@@ -234,8 +239,9 @@ async fn recognize_live(state: &AppState, body: Body) -> ApiResult<String> {
         return Ok(String::new());
     }
     tracing::info!(
-        "Erkannt {} ms nach dem Ende ({seconds:.1} s Audio): {text}",
-        tail.as_millis()
+        "Erkannt {} ms nach dem Ende ({seconds:.1} s Audio): {}",
+        tail.as_millis(),
+        logsafe::text(&text)
     );
     Ok(text)
 }
@@ -298,7 +304,7 @@ fn audio_response(
                         AudioFormat::Wav => Bytes::from(pcm),
                     });
                 }
-                Ok(Err(e)) => tracing::error!("Sprachausgabe: {e:#}"),
+                Ok(Err(e)) => tracing::error!("Sprachausgabe: {}", logsafe::error(&e)),
                 Err(e) => tracing::error!("Sprachausgabe: {e}"),
             }
         }
@@ -414,8 +420,9 @@ async fn transcribe(
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
     tracing::info!(
-        "Erkannt in {} ms ({seconds:.1} s Audio): {text}",
-        started.elapsed().as_millis()
+        "Erkannt in {} ms ({seconds:.1} s Audio): {}",
+        started.elapsed().as_millis(),
+        logsafe::text(&text)
     );
     Ok(Json(json!({ "text": text })))
 }

@@ -17,6 +17,7 @@ use crate::failure;
 use crate::llm::{
     model_tool_name, model_tool_names, ChatMessage, ChatModel, Flavor, Provider, ToolCall, ToolDef,
 };
+use crate::logsafe;
 use crate::phrases::{self, Phrases};
 use crate::runs::{RunGuard, CANCELLED, COMPLETED, FAILED, WAITING};
 use crate::secrets::Secrets;
@@ -264,7 +265,7 @@ async fn stream_reply(
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("LLM-Stream abgebrochen: {e:#}");
+                        tracing::warn!("LLM-Stream abgebrochen: {}", logsafe::error(&e));
                         break;
                     }
                 }
@@ -280,7 +281,7 @@ async fn stream_reply(
             }
         }
         Err(e) => {
-            tracing::error!("{}: {e:#}", device.name);
+            tracing::error!("{}: {}", device.name, logsafe::error(&e));
             let reply = provider_failure_reply(phrases::of(&device.voice), &e);
             let _ = store.add_message(device.id, "user", user_text).await;
             let _ = store.add_message(device.id, "assistant", &reply).await;
@@ -309,7 +310,7 @@ async fn stream_reply(
         )
         .await;
     guard.finish(COMPLETED, &reply, "", 1, 0, 0, None).await;
-    tracing::info!("{}: {}", device.name, reply);
+    tracing::info!("{}: Antwort, {}", device.name, logsafe::text(&reply));
     done(Some(guard.id()), &reply, COMPLETED)
 }
 
@@ -628,7 +629,7 @@ Argumente aus dem vorherigen Werkzeugergebnis übernehmen.",
                     ));
                     continue;
                 }
-                tracing::error!("{}: {e:#}", device.name);
+                tracing::error!("{}: {}", device.name, logsafe::error(&e));
                 let reply = provider_failure_reply(phrases::of(&device.voice), &e);
                 if !user_saved && !user_text.is_empty() {
                     let _ = store.add_message(device.id, "user", user_text).await;
@@ -722,7 +723,7 @@ Wenn aktuelle Daten oder eine Änderung nötig sind, rufe jetzt ein angebotenes 
                     None,
                 )
                 .await;
-            tracing::info!("{}: {}", device.name, reply);
+            tracing::info!("{}: Antwort, {}", device.name, logsafe::text(&reply));
             return done(Some(guard.id()), &reply, COMPLETED);
         }
 
