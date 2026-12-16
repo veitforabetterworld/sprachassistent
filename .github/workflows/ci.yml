@@ -12,7 +12,7 @@ env:
 
 jobs:
   rust:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:17
@@ -38,7 +38,7 @@ jobs:
       - run: cargo test --no-default-features
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:17
@@ -87,7 +87,7 @@ jobs:
   # bekommt die Baseline nur verbucht, frische Datenbank wird angelegt, beide Schemas sind gleich und gleich dem
   # Katalog der Produktion (scripts/ci/pi-schema.txt). scripts/ci/test-migrations.sh
   migrate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:17
@@ -119,7 +119,7 @@ jobs:
   # Sprachserver und Web-API, Altbestand gleichen Namens, Health, Bindung 127.0.0.1, Schlüssel-Datei, WEB_ROOT,
   # Rollback). Der Sprachserver für x86_64 ohne Feature speech. PostgreSQL 16 passt zu pg_dump auf dem Runner.
   release:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -154,7 +154,7 @@ jobs:
 
   # Der Sprachserver für den Pi 5 (aarch64), wie ihn der Deploy baut (deploy/build/cross-compile.sh).
   build-pi:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     needs: rust
     steps:
       - uses: actions/checkout@v4
