@@ -21,7 +21,7 @@ const ADMIN_NAV: Array<{ to: string; label: MessageKey }> = [{ to: "/admin", lab
 
 /** Header with the menu, theme, language and the account menu; the same on every signed-in page. */
 export function Layout({ children }: { children: ReactNode }) {
-  const { t, locale } = useI18n();
+  const { t, locale, baseLocale } = useI18n();
   const { user, logout } = useAccount();
   const nav = useVeitMenuNav(
     [...(user ? USER_NAV : []), ...(user?.is_admin ? ADMIN_NAV : [])].map((item) => ({
@@ -47,7 +47,7 @@ export function Layout({ children }: { children: ReactNode }) {
         menuAriaLabel={t("mainNavigation")}
         actions={
           <>
-            <VeitThemeSwitch locale={locale} />
+            <VeitThemeSwitch locale={baseLocale} />
             <VeitLocaleSwitch />
           </>
         }

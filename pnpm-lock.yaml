@@ -337,6 +337,21 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  veit-framework/packages/groups:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.5
+      fastify:
+        specifier: ^5.2.1
+        version: 5.12.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   veit-framework/packages/intl:
     devDependencies:
       '@types/node':
@@ -840,6 +855,43 @@ importers:
       '@veit/react-dnd':
         specifier: workspace:*
         version: link:../react-dnd
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.3.1)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  veit-framework/packages/react-groups:
+    dependencies:
+      '@veit/groups':
+        specifier: workspace:*
+        version: link:../groups
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.2
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.2
+        version: 19.3.0(@types/react@19.3.0)
+      '@veit/react-controls':
+        specifier: workspace:*
+        version: link:../react-controls
+      '@veit/react-dialog':
+        specifier: workspace:*
+        version: link:../react-dialog
+      '@veit/react-dnd':
+        specifier: workspace:*
+        version: link:../react-dnd
+      '@veit/react-upload':
+        specifier: workspace:*
+        version: link:../react-upload
       lucide-react:
         specifier: ^0.454.0
         version: 0.454.0(react@19.3.1)

@@ -15,8 +15,8 @@ import { ProvidersPage } from "./pages/admin/ProvidersPage";
 
 /** Texts of the sign-in pages in the app's language. */
 function useAuthT() {
-  const { locale } = useI18n();
-  return useMemo(() => veitAuthT(locale), [locale]);
+  const { baseLocale } = useI18n();
+  return useMemo(() => veitAuthT(baseLocale), [baseLocale]);
 }
 
 /** Short confirmations and errors of actions that close their dialog. */

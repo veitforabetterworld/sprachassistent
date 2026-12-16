@@ -3,3 +3,4 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 pnpm typecheck
 pnpm lint
+sh veit-framework/scripts/git-hooks/pre-commit

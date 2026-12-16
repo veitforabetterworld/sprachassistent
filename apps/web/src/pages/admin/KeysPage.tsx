@@ -6,7 +6,7 @@ import { useI18n } from "../../i18n";
 
 /** One API key per chatbot with the fixed permission device.talk (checked again on the server). */
 export function KeysPage() {
-  const { t, locale, formatTime } = useI18n();
+  const { t, baseLocale, formatTime } = useI18n();
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,7 +16,7 @@ export function KeysPage() {
 
   const texts = useMemo<VeitApiKeysTexts>(
     () => ({
-      ...veitApiKeysTexts[locale],
+      ...veitApiKeysTexts[baseLocale],
       title: t("keysTitle"),
       description: t("keysDescription"),
       empty: t("keysEmpty"),
@@ -31,7 +31,7 @@ export function KeysPage() {
       unassigned: t("keysUnassigned"),
       loading: t("loading"),
     }),
-    [locale, t],
+    [baseLocale, t],
   );
   const resources = useMemo(() => (devices ?? []).map((device) => ({ id: device.id, label: device.name })), [devices]);
 
