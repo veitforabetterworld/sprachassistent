@@ -27,7 +27,9 @@ jobs:
       instance: sprachassistent
       environment: production
       install-command: pnpm install --frozen-lockfile
-      build-command: pnpm build:deps && pnpm build && bash deploy/build/cross-compile.sh
+      # Framework-Pakete einmal je Stand bauen, danach aus dem Actions-Cache (veit-framework/.github/actions/build-framework).
+      deps-command: pnpm build:deps
+      build-command: pnpm build && bash deploy/build/cross-compile.sh
       # reusable-deploy hält Cargo-Registry, sherpa-onnx-Downloads und target/ des Cross-Compiles zwischen den Läufen.
       cache-key: sprachassistent-pi-v3
       cache-path: |

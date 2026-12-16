@@ -5,6 +5,12 @@ on:
     branches: [development, deploy, 'feature/**']
   pull_request:
 
+# Ein neuer Push auf denselben Branch (bzw. in denselben Pull Request) bricht den älteren Lauf ab. Auf dem Pi läuft
+# nur ein Job gleichzeitig; überholte Läufe hielten sonst alle folgenden auf.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 # Auf development und deploy muss veit-framework auf origin/development zeigen. Sonst gilt der Branch aus .gitmodules
 # (Ausnahme feature/* für gekoppelte Framework-Änderungen, scripts/check-submodule-pins.mjs).
 env:
@@ -60,7 +66,10 @@ jobs:
       - name: Toolchain (pnpm 10, Node 22, Vite 8, TypeScript 5.9)
         run: pnpm check:toolchain
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:deps
+      - name: Framework (Cache je Stand)
+        uses: veitforabetterworld/veit-framework/.github/actions/build-framework@development
+        with:
+          command: pnpm build:deps
       - name: Typecheck (incl. no-custom-css, i18n, error codes, page size)
         run: pnpm typecheck
       - name: Lint
@@ -108,7 +117,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:deps
+      - name: Framework (Cache je Stand)
+        uses: veitforabetterworld/veit-framework/.github/actions/build-framework@development
+        with:
+          command: pnpm build:deps
       - run: pnpm --filter @sprachassistent/api build
       - name: Migrationen (bestehend, frisch, Vergleich)
         env:
@@ -145,7 +157,11 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build:deps && pnpm build
+      - name: Framework (Cache je Stand)
+        uses: veitforabetterworld/veit-framework/.github/actions/build-framework@development
+        with:
+          command: pnpm build:deps
+      - run: pnpm build
       - run: npm install -g pm2
       - name: release.sh mit sprachassistent
         env:
