@@ -5,6 +5,7 @@ import { useVeitMenuNav } from "@veit/react-navigation";
 import { VeitThemeSwitch } from "@veit/react-theme";
 import { AppShell, VeitHeaderBar, VeitHeaderBrand } from "@veit/react-controls";
 import { useAccount } from "../api";
+import { IMPRINT_URL } from "../legal";
 import { useI18n, type MessageKey } from "../i18n";
 
 /** Inline text links, as in Hochwasserdienst. */
@@ -58,6 +59,16 @@ export function Layout({ children }: { children: ReactNode }) {
                 description: user.email,
                 leading: user.picture_url ? <img className="size-full object-cover" alt="" src={user.picture_url} /> : undefined,
                 href: "/konto",
+                items: [
+                  {
+                    id: "legal",
+                    label: t("legalGroup"),
+                    items: [
+                      { id: "imprint", label: t("legalImprint"), onSelect: () => window.location.assign(IMPRINT_URL) },
+                      { id: "privacy", label: t("legalPrivacy"), href: "/datenschutz" },
+                    ],
+                  },
+                ],
                 onLogout: () => void logout(),
               }
             : undefined

@@ -279,6 +279,87 @@ export const de = {
   errMcpOauthNotConnected: "Google ist noch nicht verbunden.",
   errMcpOauthNotConfigured: "Google-Anmeldung ist nicht eingerichtet. Client-ID und Geheimnis stehen unter Einstellungen.",
   errMcpOauthRefreshFailed: "Die Google-Anmeldung ist abgelaufen. Bitte neu verbinden.",
+
+  legalGroup: "Rechtliches",
+  legalImprint: "Impressum",
+  legalPrivacy: "Datenschutz",
+  privTitle: "Datenschutzerklärung",
+  privUpdated: "Stand: 16. Dezember 2026",
+  privIntro:
+    "Hier steht, welche personenbezogenen Daten der Sprachassistent (sprachassistent.plenivo.de) verarbeitet: im Adminbereich im Browser und über die Geräte, die als Mikrofon und Lautsprecher dienen.",
+  privControllerTitle: "Verantwortlicher",
+  privCountry: "Deutschland",
+  privEmailLabel: "E-Mail:",
+  privImprintText: "Das Impressum für alle Dienste steht unter {link}.",
+  privImprintLink: "plenivo.de/impressum",
+  privHostingTitle: "Hosting und Server-Protokolle",
+  privHostingText1:
+    "Der Sprachassistent läuft auf eigener Hardware des Betreibers (einem Raspberry Pi) in Deutschland. Davor steht der Webserver nginx, die Datenbank (PostgreSQL) liegt auf demselben Gerät. Ein externer Hosting-Dienstleister wird nicht eingesetzt.",
+  privHostingText2:
+    "nginx schreibt bei jedem Aufruf ein übliches Zugriffsprotokoll: IP-Adresse, Zeitpunkt, aufgerufene Adresse, Statuscode und User-Agent (Browser bzw. Gerät). Vor Änderungen an der Datenbank bei einem Update legt der Server eine Sicherung auf demselben Gerät an; die neuesten zehn bleiben erhalten.",
+  privHostingText3:
+    "Der Sprachserver schreibt außerdem ein Betriebsprotokoll auf demselben Gerät. Darin stehen der erkannte Text jeder Sprachaufnahme und die Antworten des Chatbots, damit sich Fehler nachvollziehen lassen.",
+  privAccountTitle: "Anmeldung über das zentrale Konto",
+  privAccountText1:
+    "Den Adminbereich nutzt, wer sich mit dem zentralen Konto unter account.plenivo.de anmeldet (gleicher Betreiber, eigener Server) und dort für den Sprachassistenten freigeschaltet ist. Bei der Anmeldung übernimmt der Sprachassistent Konto-ID, E-Mail-Adresse, Vor- und Nachname, Profilbild, Sprache und die Rollen für diesen Dienst (gespeichert wird daraus nur, ob du Admin bist).",
+  privAccountText2:
+    "Für die Anmeldung hier legt der Sprachassistent eine eigene Sitzung an (Cookie spa_session) und speichert dazu IP-Adresse, User-Agent und Gerätename. Deine Sitzungen siehst du unter „Konto“.",
+  privAccountText3: "Wie das zentrale Konto selbst Daten verarbeitet, steht unter {link}.",
+  privAccountLink: "plenivo.de/datenschutz#konto",
+  privVoiceTitle: "Sprachaufnahmen",
+  privVoiceText1:
+    "Die Geräte des Sprachassistenten (ESP32 mit Mikrofon und Lautsprecher) erkennen das Aktivierungswort selbst; bis dahin wird nichts übertragen. Erst nach dem Aktivierungswort oder einem Tastendruck nimmt ein Gerät auf (die LED leuchtet) und sendet die Aufnahme an den Server.",
+  privVoiceText2:
+    "Der Server wandelt die Aufnahme auf demselben Gerät in Text um (Spracherkennung Kroko) und erzeugt die gesprochene Antwort ebenfalls dort (Piper-Stimmen). Die Audiodaten werden nur im Arbeitsspeicher verarbeitet und nicht gespeichert; weiterverarbeitet wird nur der erkannte Text. Audio geht an keinen anderen Anbieter.",
+  privVoiceText3:
+    "Ein Gerät nimmt nach dem Aktivierungswort jede Person auf, die in seiner Nähe spricht, auch Gäste oder Mitbewohner. Wer ein Gerät aufstellt, sollte die Menschen in seiner Umgebung darauf hinweisen.",
+  privVoiceText4:
+    "Im Adminbereich kannst du Nachrichten auch diktieren. Dafür fragt der Browser nach der Erlaubnis für das Mikrofon. Aufgenommen wird nur, bis du das Diktat beendest; die Aufnahme wird auf dem Server in Text umgewandelt und nicht gespeichert.",
+  privDataTitle: "Gespräche, Gedächtnis und Einstellungen",
+  privDataText1:
+    "In der Datenbank gespeichert werden je Chatbot: der Gesprächsverlauf als Text (erkannte oder getippte Nachrichten und die Antworten), ein kurzes Gedächtnis, das das KI-Modell nach jeder Antwort selbst neu schreibt (z. B. wer spricht und worum es geht), und ein Ablaufprotokoll jeder Anfrage (Frage, Antwort, aufgerufene Werkzeuge mit ihren Eingaben und einem Auszug der Ergebnisse, Dauer, Tokenverbrauch, Fehler).",
+  privDataText2:
+    "Außerdem speichert der Dienst, was du im Adminbereich einstellst: Chatbots (Name, Stimme, Persönlichkeit), API-Schlüssel der Geräte (nur als Prüfwert), KI-Anbieter mit ihren API-Keys und Werkzeug-Server mit Zugangsdaten bzw. Google-Zugangstoken. API-Keys und Zugangsdaten liegen verschlüsselt in der Datenbank.",
+  privDataText3: "Gesprächsverlauf und Gedächtnis eines Chatbots kannst du im Adminbereich einsehen und löschen.",
+  privRecipientsTitle: "Drittanbieter und Empfänger",
+  privRecipientsBrowser:
+    "Im Browser: Oberflächentexte lädt der Browser von account.plenivo.de (gleicher Betreiber, eigener Server); dabei wird deine IP-Adresse übertragen. Die Übersetzungen erzeugt ein selbst betriebenes LibreTranslate, nur für Oberflächentexte. Wenn du Google Kalender oder Gmail verbindest, leitet dich der Browser zur Anmeldung bei Google weiter. Sonst lädt die Seite nichts von fremden Servern.",
+  privRecipientsLlm:
+    "KI-Anbieter (vom Server): Für jede Antwort schickt der Server Text an den KI-Anbieter, den du unter „KI-Modelle“ selbst einträgst: die Persönlichkeit und das Gedächtnis des Chatbots, die letzte Frage mit Antwort, deine neue Nachricht und Ergebnisse von Werkzeugen (z. B. Termine, E-Mails, Suchergebnisse). Vorlagen gibt es für Groq (Groq, Inc., USA), Google Gemini (Google; Verarbeitung auch in den USA) und OpenRouter (OpenRouter, Inc., USA, leitet je nach Modell an weitere Anbieter weiter); möglich ist auch jede andere OpenAI-kompatible Adresse. Diese Anbieter sitzen außerhalb der EU bzw. des EWR, vor allem in den USA; es gelten ihre Datenschutz- und Nutzungsbedingungen für den API-Key, den du einträgst. Audio wird nie übertragen.",
+  privRecipientsGoogle:
+    "Google Kalender und Gmail (nur wenn du sie als Werkzeug verbindest): Der Server greift dann mit deinem Google-Zugang über Googles MCP-Schnittstellen auf deinen Kalender zu (Termine lesen, anlegen, ändern und löschen) bzw. auf dein Gmail-Postfach (E-Mails lesen, Entwürfe anlegen, senden und Labels ändern), sobald ein Chatbot das Werkzeug aufruft. Anbieter ist Google (Google Ireland Limited; Google LLC, USA).",
+  privRecipientsHome:
+    "Home Assistant und weitere Werkzeug-Server (MCP): Trägst du einen Server ein, z. B. dein Home Assistant, ruft der Chatbot dort Werkzeuge auf, etwa um Geräte im Smart Home zu schalten oder ihren Zustand abzufragen. Der Server erhält die Eingaben dieser Aufrufe. Welcher Server das ist, bestimmst du selbst.",
+  privRecipientsSearch:
+    "Internetrecherche: Suchanfragen gehen an ein selbst betriebenes SearXNG auf demselben Gerät. Es leitet die Suchbegriffe (vom KI-Modell aus deiner Frage formuliert) an öffentliche Suchmaschinen weiter, ohne deine IP-Adresse oder Kontodaten. Liest ein Chatbot eine Webseite, ruft der Server sie selbst ab, bei Bedarf mit einem Headless-Browser; der Betreiber der Seite sieht dabei die IP-Adresse des Servers und die aufgerufene Adresse.",
+  privRecipientsMail:
+    "E-Mail: Der Dienst verschickt nur Testmails aus den Admin-Einstellungen, über den dort eingetragenen Mailserver.",
+  privStorageTitle: "Cookies und Speicher im Browser",
+  privStorageText1:
+    "Der Sprachassistent setzt nur Cookies, die für die Anmeldung nötig sind: spa_session (Sitzung, HttpOnly), veit_sso_pending (laufende Anmeldung, 10 Minuten), veit_sso_checked (merkt, dass die stille Anmeldung schon versucht wurde) und veit_sso_hint (setzt das zentrale Konto für plenivo.de). Es gibt keine Analyse- oder Werbe-Cookies.",
+  privStorageText2:
+    "Im lokalen Speicher des Browsers liegen veit-theme (hell oder dunkel), veit-locale (Sprache) und veit-i18n:sprachassistent:<Sprache> (zwischengespeicherte Oberflächentexte).",
+  privLegalTitle: "Rechtsgrundlagen",
+  privLegalText1:
+    "Anmeldung, Sitzung, Sprachverarbeitung, Gespräche, Gedächtnis und die Werkzeuge, die du einrichtest, dienen dazu, den Sprachassistenten für dich bereitzustellen (Art. 6 Abs. 1 lit. b DSGVO).",
+  privLegalText2:
+    "Server-Protokolle, Betriebsprotokoll und Sicherungen dienen dem sicheren und stabilen Betrieb; das ist ein berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO). Das gilt auch für Aufnahmen von Personen in der Nähe eines Geräts, die den Dienst nicht selbst nutzen.",
+  privLegalText3:
+    "Das Mikrofon im Browser nutzt der Adminbereich nur mit deiner Einwilligung über die Abfrage des Browsers (Art. 6 Abs. 1 lit. a DSGVO); du kannst sie in den Einstellungen des Browsers jederzeit widerrufen.",
+  privRetentionTitle: "Speicherdauer",
+  privRetentionText1:
+    "Audio wird nicht gespeichert. Vom Gesprächsverlauf bleiben je Chatbot die letzten 1000 Nachrichten, ältere löscht der Server automatisch.",
+  privRetentionText2:
+    "Gedächtnis, Ablaufprotokolle, Chatbots, KI-Anbieter und Werkzeug-Server bleiben, bis du sie löschst, längstens solange dein Konto im Sprachassistenten besteht; wird das Konto gelöscht, werden sie mitgelöscht. Eine Sitzung endet mit der Abmeldung oder wenn sie abläuft.",
+  privRetentionText3: "Von den Sicherungen der Datenbank bleiben die neuesten zehn, ältere werden gelöscht.",
+  privRightsTitle: "Deine Rechte",
+  privRightsText1:
+    "Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20) sowie das Recht, einer Verarbeitung auf Grundlage berechtigter Interessen zu widersprechen (Art. 21). Eine Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen (Art. 7 Abs. 3).",
+  privRightsText2:
+    "Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO). Zuständig ist das Bayerische Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach.",
+  privContactTitle: "Kontakt per E-Mail",
+  privContactText:
+    "Fragen zum Datenschutz und Anträge zu deinen Rechten schickst du an {link}. Das Postfach liegt bei Gmail; E-Mails dorthin verarbeitet Google (Google Ireland Limited; Google LLC kann Daten in den USA verarbeiten).",
 };
 
 export type MessageKey = keyof typeof de;

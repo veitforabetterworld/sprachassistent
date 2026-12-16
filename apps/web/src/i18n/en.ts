@@ -281,4 +281,85 @@ export const en: Record<MessageKey, string> = {
   errMcpOauthNotConnected: "Google is not connected yet.",
   errMcpOauthNotConfigured: "Google sign-in is not set up. Client ID and secret are under Settings.",
   errMcpOauthRefreshFailed: "The Google sign-in has expired. Please connect again.",
+
+  legalGroup: "Legal",
+  legalImprint: "Imprint",
+  legalPrivacy: "Privacy",
+  privTitle: "Privacy policy",
+  privUpdated: "Last updated: 16 December 2026",
+  privIntro:
+    "This page explains which personal data the voice assistant (sprachassistent.plenivo.de) processes: in the admin area in the browser and through the devices that serve as microphone and speaker.",
+  privControllerTitle: "Controller",
+  privCountry: "Germany",
+  privEmailLabel: "Email:",
+  privImprintText: "The imprint for all services is at {link}.",
+  privImprintLink: "plenivo.de/impressum",
+  privHostingTitle: "Hosting and server logs",
+  privHostingText1:
+    "The voice assistant runs on the operator's own hardware (a Raspberry Pi) in Germany, behind the nginx web server; the database (PostgreSQL) is on the same device. No external hosting provider is used.",
+  privHostingText2:
+    "nginx writes a common access log for every request: IP address, time, requested address, status code and user agent (browser or device). Before database changes during an update, the server makes a backup on the same device; the ten most recent are kept.",
+  privHostingText3:
+    "The voice server also writes an operating log on the same device. It contains the recognized text of each voice recording and the chatbot's replies, so that errors can be traced.",
+  privAccountTitle: "Sign-in with the central account",
+  privAccountText1:
+    "The admin area is used by people who sign in with the central account at account.plenivo.de (same operator, own server) and have access to the voice assistant there. At sign-in the voice assistant takes over account ID, email address, first and last name, profile picture, language and the roles for this service (of these it only stores whether you are an admin).",
+  privAccountText2:
+    "For signing in here the voice assistant creates its own session (cookie spa_session) and stores IP address, user agent and device name with it. You can see your sessions under “Account”.",
+  privAccountText3: "How the central account itself processes data is described at {link}.",
+  privAccountLink: "plenivo.de/datenschutz#konto",
+  privVoiceTitle: "Voice recordings",
+  privVoiceText1:
+    "The voice assistant's devices (ESP32 with microphone and speaker) detect the wake word themselves; until then nothing is transmitted. Only after the wake word or a button press does a device record (the LED lights up) and send the recording to the server.",
+  privVoiceText2:
+    "The server turns the recording into text on the same device (Kroko speech recognition) and creates the spoken reply there as well (Piper voices). The audio is processed in memory only and not stored; only the recognized text is processed further. Audio is never sent to any other provider.",
+  privVoiceText3:
+    "After the wake word a device records everyone speaking nearby, including guests or housemates. Whoever sets up a device should let the people around it know.",
+  privVoiceText4:
+    "In the admin area you can also dictate messages. For this the browser asks for permission to use the microphone. Recording runs only until you end the dictation; the recording is turned into text on the server and not stored.",
+  privDataTitle: "Conversations, memory and settings",
+  privDataText1:
+    "The database stores for each chatbot: the conversation as text (recognized or typed messages and the replies), a short memory that the AI model rewrites itself after each reply (e.g. who is speaking and what it is about), and a run log of each request (question, reply, tools called with their inputs and an excerpt of their results, duration, token usage, errors).",
+  privDataText2:
+    "The service also stores what you set up in the admin area: chatbots (name, voice, personality), the devices' API keys (only as a check value), AI providers with their API keys, and tool servers with credentials or Google access tokens. API keys and credentials are stored encrypted in the database.",
+  privDataText3: "You can view and delete a chatbot's conversation and memory in the admin area.",
+  privRecipientsTitle: "Third parties and recipients",
+  privRecipientsBrowser:
+    "In the browser: the browser loads interface texts from account.plenivo.de (same operator, own server), which transmits your IP address. Translations are made by a self-hosted LibreTranslate, for interface texts only. When you connect Google Calendar or Gmail, the browser takes you to Google to sign in. Apart from that the page loads nothing from other servers.",
+  privRecipientsLlm:
+    "AI providers (from the server): for each reply the server sends text to the AI provider you enter yourself under “AI models”: the chatbot's personality and memory, the last question and reply, your new message and tool results (e.g. appointments, emails, search results). Presets exist for Groq (Groq, Inc., USA), Google Gemini (Google; processing also in the USA) and OpenRouter (OpenRouter, Inc., USA, forwards to further providers depending on the model); any other OpenAI-compatible address is possible too. These providers are outside the EU/EEA, mainly in the USA; their privacy and usage terms for the API key you enter apply. Audio is never transmitted.",
+  privRecipientsGoogle:
+    "Google Calendar and Gmail (only if you connect them as a tool): the server then uses your Google access through Google's MCP interfaces to reach your calendar (read, create, change and delete events) or your Gmail mailbox (read emails, create drafts, send and change labels) whenever a chatbot calls the tool. The provider is Google (Google Ireland Limited; Google LLC, USA).",
+  privRecipientsHome:
+    "Home Assistant and other tool servers (MCP): if you add a server, e.g. your Home Assistant, the chatbot calls tools there, for instance to switch smart home devices or check their state. The server receives the inputs of these calls. You decide which server that is.",
+  privRecipientsSearch:
+    "Web research: search queries go to a self-hosted SearXNG on the same device. It forwards the search terms (phrased by the AI model from your question) to public search engines, without your IP address or account data. When a chatbot reads a web page, the server fetches it itself, if needed with a headless browser; the site's operator sees the server's IP address and the requested address.",
+  privRecipientsMail:
+    "Email: the service only sends test mails from the admin settings, through the mail server entered there.",
+  privStorageTitle: "Cookies and browser storage",
+  privStorageText1:
+    "The voice assistant only sets cookies needed for signing in: spa_session (session, HttpOnly), veit_sso_pending (sign-in in progress, 10 minutes), veit_sso_checked (remembers that silent sign-in was already tried) and veit_sso_hint (set by the central account for plenivo.de). There are no analytics or advertising cookies.",
+  privStorageText2:
+    "The browser's local storage holds veit-theme (light or dark), veit-locale (language) and veit-i18n:sprachassistent:<language> (cached interface texts).",
+  privLegalTitle: "Legal bases",
+  privLegalText1:
+    "Sign-in, session, speech processing, conversations, memory and the tools you set up serve to provide the voice assistant to you (Art. 6(1)(b) GDPR).",
+  privLegalText2:
+    "Server logs, the operating log and backups serve secure and stable operation, which is a legitimate interest (Art. 6(1)(f) GDPR). This also covers recordings of people near a device who do not use the service themselves.",
+  privLegalText3:
+    "The admin area uses the browser's microphone only with your consent through the browser's prompt (Art. 6(1)(a) GDPR); you can withdraw it at any time in the browser's settings.",
+  privRetentionTitle: "Retention",
+  privRetentionText1:
+    "Audio is not stored. Of each chatbot's conversation the last 1000 messages are kept; the server deletes older ones automatically.",
+  privRetentionText2:
+    "Memory, run logs, chatbots, AI providers and tool servers are kept until you delete them, at most as long as your account in the voice assistant exists; when the account is deleted, they are deleted with it. A session ends when you sign out or when it expires.",
+  privRetentionText3: "Of the database backups the ten most recent are kept; older ones are deleted.",
+  privRightsTitle: "Your rights",
+  privRightsText1:
+    "You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18) and data portability (Art. 20), and the right to object to processing based on legitimate interests (Art. 21). You can withdraw consent at any time with effect for the future (Art. 7(3)).",
+  privRightsText2:
+    "You can lodge a complaint with a data protection supervisory authority (Art. 77 GDPR). The competent authority is the Bavarian State Office for Data Protection Supervision (BayLDA), Promenade 18, 91522 Ansbach, Germany.",
+  privContactTitle: "Contact by email",
+  privContactText:
+    "Send questions about data protection and requests concerning your rights to {link}. The mailbox is hosted by Gmail; emails to it are processed by Google (Google Ireland Limited; Google LLC may process data in the USA).",
 };

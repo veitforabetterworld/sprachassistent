@@ -6,6 +6,8 @@ import { veitAuthT, veitSsoRoutes } from "@veit/react-auth";
 import { ACCOUNT_URL, AuthProvider, LOGIN_URL } from "./api";
 import { I18nProvider, useI18n } from "./i18n";
 import { AccountPage } from "./pages/AccountPage";
+import { Layout } from "./pages/Layout";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { AdminLayout, SignedInLayout } from "./pages/admin/AdminLayout";
 import { AdminSettingsPage, AdminUsersPage } from "./pages/admin/AdminPages";
 import { DevicesPage } from "./pages/admin/DevicesPage";
@@ -68,6 +70,15 @@ export function App() {
             <Route path="/admin/mcp" element={<Navigate to="/werkzeuge" replace />} />
             <Route path="/admin/ki-anbieter" element={<Navigate to="/ki-anbieter" replace />} />
             <Route path="/konto" element={<AccountPage />} />
+            {/* Public: readable without signing in. */}
+            <Route
+              path="/datenschutz"
+              element={
+                <Layout>
+                  <PrivacyPage />
+                </Layout>
+              }
+            />
             {/* Sign-in and old account links: the same in every app, from the framework (single sign-on). */}
             {veitSsoRoutes({ loginUrl: LOGIN_URL, accountUrl: ACCOUNT_URL, useT: useAuthT })}
             <Route path="*" element={<Navigate to="/chatbots" replace />} />
