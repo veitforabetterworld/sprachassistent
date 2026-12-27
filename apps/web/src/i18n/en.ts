@@ -314,7 +314,7 @@ export const en: Record<MessageKey, string> = {
   privDataText3: "You can view and delete a chatbot's conversation and memory in the admin area.",
   privRecipientsTitle: "Third parties and recipients",
   privRecipientsBrowser:
-    "In the browser: the browser loads interface texts from account.plenivo.de (same operator, own server), which transmits your IP address. Translations are made by a self-hosted LibreTranslate, for interface texts only. When you connect Google Calendar or Gmail, the browser takes you to Google to sign in. Apart from that the page loads nothing from other servers.",
+    "In the browser: the browser loads interface texts from account.plenivo.de (same operator, own server), which transmits your IP address. Translations are made by a self-hosted language model, for interface texts only. When you connect Google Calendar or Gmail, the browser takes you to Google to sign in. Apart from that the page loads nothing from other servers.",
   privRecipientsLlm:
     "AI providers (from the server): for each reply the server sends text to the AI provider you enter yourself under “AI models”: the chatbot's personality and memory, the last question and reply, your new message and tool results (e.g. appointments, emails, search results). Presets exist for Groq (Groq, Inc., USA), Google Gemini (Google; processing also in the USA) and OpenRouter (OpenRouter, Inc., USA, forwards to further providers depending on the model); any other OpenAI-compatible address is possible too. These providers are outside the EU/EEA, mainly in the USA; their privacy and usage terms for the API key you enter apply. Audio is never transmitted.",
   privRecipientsGoogle:
