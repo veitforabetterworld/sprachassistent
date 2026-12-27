@@ -8,10 +8,10 @@ import {
   VeitNumberField,
   VeitSelect,
   VeitSettingsToggleRow,
-  VeitTabbedOverlayEditDialog,
+  VeitTabBar,
   VeitTextarea,
 } from "@veit/react-controls";
-import { useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
+import { useVeitPopupForm, VeitPopup } from "@veit/react-dialog";
 import { adminApi, errorText, type Device, type DeviceInput, type Voice } from "../../api";
 import { useI18n } from "../../i18n";
 
@@ -45,7 +45,6 @@ type Props = {
 /** Settings of a chatbot in four tabs: general, voice, AI, memory (memory and delete only for an existing one). */
 export function DeviceEditDialog({ open, device, voices, providers, onClose, onSaved, onDeleted, onHistoryCleared }: Props) {
   const { t, tf, locale } = useI18n();
-  const binding = useManagedOverlayDialogBinding(open, onClose);
   const [tab, setTab] = useState<Tab>("general");
   /** The stored context of the device; null while it loads (new devices have none). */
   const [savedContext, setSavedContext] = useState<string | null>(null);
@@ -93,7 +92,7 @@ export function DeviceEditDialog({ open, device, voices, providers, onClose, onS
     if (open) setDraft(initial);
   }, [open, initial]);
 
-  const { dirty, formBaseline } = useDialogFormBaseline({
+  const { dirty, commitBaseline } = useVeitPopupForm({
     draft,
     resolveBaseline: () => initial,
     resetDeps: [open, initial],
@@ -129,42 +128,20 @@ export function DeviceEditDialog({ open, device, voices, providers, onClose, onS
   ];
 
   return (
-    <VeitTabbedOverlayEditDialog<Tab>
-      binding={binding}
+    <VeitPopup
+      open={open}
+      onClose={onClose}
       title={device ? tf("editDevice", { name: device.name }) : t("newDevice")}
-      closeAriaLabel={t("close")}
-      cancelLabel={t("cancel")}
-      saveLabel={device ? t("save") : t("create")}
-      onSave={save}
-      dirty={dirty}
-      formBaseline={formBaseline}
-      busy={saving}
       size="lg"
-      locale={locale}
-      tabs={tabs}
-      tabsAriaLabel={t("deviceTabs")}
-      activeTab={tab}
-      onTabChange={setTab}
-      footerProps={{
-        saveRequiresDirty: device !== null,
-        saveDisabled: draft.name.trim() === "",
-        deleteAction: device
-          ? {
-              ariaLabel: t("deleteDevice"),
-              confirm: {
-                title: t("deleteDeviceTitle"),
-                message: tf("deleteDeviceText", { name: device.name }),
-                confirmLabel: t("delete"),
-                cancelLabel: t("cancel"),
-                destructive: true,
-              },
-              onDelete: async () => {
+      subheader={<VeitTabBar items={tabs} value={tab} onChange={setTab} ariaLabel={t("deviceTabs")} />}
+      busy={saving}
+      dirty={dirty}
+      saveUnchanged={device === null}
+      save={{ label: device ? t("save") : t("create"), onSave: save, onSaved: commitBaseline, disabled: draft.name.trim() === "" }}
+      remove={device ? { label: t("deleteDevice"), onRemove: async () => {
                 await adminApi.deleteDevice(device.id);
                 onDeleted();
-              },
-            }
-          : undefined,
-      }}
+              }, confirm: { title: t("deleteDeviceTitle"), message: tf("deleteDeviceText", { name: device.name }), confirmLabel: t("delete") } } : undefined}
     >
       <div className="flex flex-col gap-4">
         {tab === "general" && (
@@ -250,7 +227,7 @@ export function DeviceEditDialog({ open, device, voices, providers, onClose, onS
         )}
         {error && <VeitAlert>{error}</VeitAlert>}
       </div>
-    </VeitTabbedOverlayEditDialog>
+    </VeitPopup>
   );
 }
 
@@ -297,8 +274,6 @@ function MemoryFields({
             title: t("clearHistoryTitle"),
             message: t("cannotUndo"),
             confirmLabel: t("delete"),
-            cancelLabel: t("cancel"),
-            destructive: true,
           }}
           onClick={async () => {
             await adminApi.clearMemory(deviceId, "messages");

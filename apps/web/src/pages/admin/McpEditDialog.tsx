@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { VeitAlert, VeitField, VeitInput, VeitSecretField, VeitSelect, VeitSettingsToggleRow } from "@veit/react-controls";
-import { VeitOverlayEditDialog, useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
+import { useVeitPopupForm, VeitPopup } from "@veit/react-dialog";
 import { adminApi, errorText, type McpInput, type McpServer } from "../../api";
 import type { MessageKey } from "../../i18n/de";
 import { useI18n } from "../../i18n";
@@ -45,7 +45,6 @@ export function McpEditDialog({
   onSaved: () => void;
 }) {
   const { t, tf } = useI18n();
-  const binding = useManagedOverlayDialogBinding(open, onClose);
   const initial = useMemo<Draft>(
     () =>
       server
@@ -63,7 +62,7 @@ export function McpEditDialog({
       setError(null);
     }
   }, [open, initial]);
-  const { dirty, formBaseline } = useDialogFormBaseline({ draft, resolveBaseline: () => initial, resetDeps: [open, initial], track: open });
+  const { dirty, commitBaseline } = useVeitPopupForm({ draft, resolveBaseline: () => initial, resetDeps: [open, initial], track: open });
 
   const save = async () => {
     setSaving(true);
@@ -80,39 +79,19 @@ export function McpEditDialog({
   };
 
   return (
-    <VeitOverlayEditDialog
-      binding={binding}
+    <VeitPopup
+      open={open}
+      onClose={onClose}
       title={server ? server.name : t("mcpAdd")}
-      closeAriaLabel={t("close")}
-      variant="responsive"
       size="sm"
-      disabled={saving}
-      blockBackdropClose={saving}
-      footerProps={{
-        busy: saving,
-        dirty,
-        formBaseline,
-        saveRequiresDirty: server !== null,
-        cancelLabel: t("cancel"),
-        saveLabel: server ? t("save") : t("add"),
-        onSave: save,
-        deleteAction: server
-          ? {
-              ariaLabel: t("mcpDelete"),
-              confirm: {
-                title: t("mcpDeleteTitle"),
-                message: tf("mcpDeleteText", { name: server.name }),
-                confirmLabel: t("delete"),
-                cancelLabel: t("cancel"),
-                destructive: true,
-              },
-              onDelete: async () => {
+      busy={saving}
+      dirty={dirty}
+      saveUnchanged={server === null}
+      save={{ label: server ? t("save") : t("add"), onSave: save, onSaved: commitBaseline }}
+      remove={server ? { label: t("mcpDelete"), onRemove: async () => {
                 await adminApi.deleteMcp(server.id);
                 onSaved();
-              },
-            }
-          : undefined,
-      }}
+              }, confirm: { title: t("mcpDeleteTitle"), message: tf("mcpDeleteText", { name: server.name }), confirmLabel: t("delete") } } : undefined}
     >
       <div className="flex flex-col gap-4">
         <VeitField label={t("preset")} htmlFor="mcp-preset">
@@ -157,6 +136,6 @@ export function McpEditDialog({
         <VeitSettingsToggleRow variant="embed" label={t("enabled")} checked={draft.enabled} disabled={saving} onCheckedChange={(v) => set("enabled", v)} />
         {error && <VeitAlert>{error}</VeitAlert>}
       </div>
-    </VeitOverlayEditDialog>
+    </VeitPopup>
   );
 }
