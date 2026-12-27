@@ -51,7 +51,7 @@ function PermissionSelect({ value, onChange }: { value: Permission; onChange: (v
       value={value}
       aria-label={t("mcpEffect")}
       onValueChange={(next) => onChange(next as Permission)}
-      options={[...EFFECTS.map((effect) => ({ value: effect, label: t(EFFECT_LABEL[effect]) })), { value: "off", label: t("mcpToolOff") }]}
+      options={[...EFFECTS.map((effect) => ({ value: effect, label: t(EFFECT_LABEL[effect]) })), { value: "off", label: t("off") }]}
     />
   );
 }
@@ -62,7 +62,7 @@ const PERMISSION_BADGE: Record<Exclude<Permission, "auto">, VeitStatusBadgeVaria
   deny: "destructive",
   off: "inactive",
 };
-const PERMISSION_LABEL: Record<Permission, MessageKey> = { ...EFFECT_LABEL, off: "mcpToolOff" };
+const PERMISSION_LABEL: Record<Permission, MessageKey> = { ...EFFECT_LABEL, off: "off" };
 
 /** A tool with its permission; what does not run on its own also shows as a badge at the title. */
 function ToolRow({ title, permission, onChange }: { title: string; permission: Permission; onChange: (permission: Permission) => void }) {
@@ -100,7 +100,7 @@ function ServerTools({ server, tools, onPermission }: { server: McpServer; tools
       <ErrorDetails detail={server.last_error_detail} />
       {server.transport === "stdio" && <VeitAlert variant="info">{t("mcpStdio")}</VeitAlert>}
       {present.length === 0 ? (
-        <VeitEmptyState variant="embedded" title={t("mcpNoTools")} />
+        <VeitEmptyState variant="embedded" title={t("msgEmpty")} />
       ) : (
         <>
           <VeitFilterBar
@@ -262,7 +262,7 @@ export function McpPage() {
             )}
             <VeitButton variant="secondary" onClick={() => setEditing(server)}>
               <Settings className="size-4" aria-hidden />
-              {t("mcpEditServer")}
+              {t("navSettings")}
             </VeitButton>
           </>
         ),
@@ -293,7 +293,7 @@ export function McpPage() {
         fill
         locale={locale}
         listHeader={{
-          title: t("mcpTitle"),
+          title: t("navMcp"),
           meta: t("mcpHint"),
           actions: <VeitIconButton label={t("mcpAdd")} icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditing("new")} />,
         }}

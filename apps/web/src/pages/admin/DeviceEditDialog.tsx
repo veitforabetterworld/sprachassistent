@@ -71,7 +71,7 @@ export function DeviceEditDialog({ open, device, voices, providers, onClose, onS
   const initial = useMemo<Draft>(
     () => ({
       ...(device ?? {
-        name: t("newDeviceName"),
+        name: t("newDevice"),
         voice: voices[0]?.id ?? DEFAULT_VOICE,
         speed: 1,
         persona: t("newDevicePersona"),

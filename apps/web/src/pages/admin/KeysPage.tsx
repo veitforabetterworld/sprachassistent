@@ -17,9 +17,9 @@ export function KeysPage() {
   const texts = useMemo<VeitApiKeysTexts>(
     () => ({
       ...veitApiKeysTexts[baseLocale],
-      title: t("keysTitle"),
+      title: t("navKeys"),
       description: t("keysDescription"),
-      empty: t("keysEmpty"),
+      empty: t("msgEmpty"),
       create: t("keysCreate"),
       revokeTitle: t("keysRevokeTitle"),
       revokeConfirm: t("keysRevokeConfirm"),

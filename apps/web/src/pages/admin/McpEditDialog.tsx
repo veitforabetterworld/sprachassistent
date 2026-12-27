@@ -115,7 +115,7 @@ export function McpEditDialog({
       }}
     >
       <div className="flex flex-col gap-4">
-        <VeitField label={t("mcpPreset")} htmlFor="mcp-preset">
+        <VeitField label={t("preset")} htmlFor="mcp-preset">
           <VeitSelect
             id="mcp-preset"
             value={draft.preset}
@@ -154,7 +154,7 @@ export function McpEditDialog({
           </VeitField>
         )}
         {draft.transport === "stdio" && <p className="m-0 text-sm text-muted-foreground">{t("mcpStdio")}</p>}
-        <VeitSettingsToggleRow variant="embed" label={t("mcpEnabled")} checked={draft.enabled} disabled={saving} onCheckedChange={(v) => set("enabled", v)} />
+        <VeitSettingsToggleRow variant="embed" label={t("enabled")} checked={draft.enabled} disabled={saving} onCheckedChange={(v) => set("enabled", v)} />
         {error && <VeitAlert>{error}</VeitAlert>}
       </div>
     </VeitOverlayEditDialog>

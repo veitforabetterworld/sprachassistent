@@ -135,7 +135,7 @@ export function DevicesPage() {
                 meta: [providerOf(device), voiceOf(device)],
                 actions: (
                   <VeitIconButton
-                    label={t("deviceSettings")}
+                    label={t("navSettings")}
                     icon={<Settings className="size-4" aria-hidden />}
                     onClick={() => setEditing(device)}
                   />

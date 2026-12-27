@@ -167,7 +167,7 @@ function ProviderEditDialog({
   return (
     <VeitOverlayEditDialog
       binding={binding}
-      title={provider ? tf("editProvider", { name: provider.name }) : t("newProvider")}
+      title={provider ? tf("editDevice", { name: provider.name }) : t("newProvider")}
       closeAriaLabel={t("close")}
       variant="responsive"
       size="sm"
@@ -323,7 +323,7 @@ function ProviderRow({
         badge={
           <VeitStatusBadge variant={!provider.enabled ? "inactive" : ready ? "success" : "warning"}>
             {!provider.enabled
-              ? t("providerOff")
+              ? t("off")
               : provider.api_key_set
                 ? tf("providerKey", { hint: provider.api_key_hint })
                 : isLocal(provider.base_url)
@@ -386,7 +386,7 @@ export function ProvidersPage() {
   return (
     <VeitPage width="narrow">
       {notice && <VeitAlert>{notice}</VeitAlert>}
-      <VeitSettingsSection title={t("providersTitle")} description={t("providersHint")}>
+      <VeitSettingsSection title={t("navProviders")} description={t("providersHint")}>
         <div className="flex flex-col gap-4">
           <VeitSortableVerticalList
             sortableIds={providers?.map((provider) => provider.id) ?? []}
