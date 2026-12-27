@@ -14,13 +14,6 @@ export default [
       "no-restricted-imports": [
         "error",
         {
-          paths: [
-            {
-              name: "@veit/react-dialog",
-              importNames: ["VeitDialog"],
-              message: "VeitOverlayEditDialog oder VeitOverlayDialog mit useManagedOverlayDialogBinding verwenden.",
-            },
-          ],
           patterns: [
             {
               group: ["@radix-ui/*"],

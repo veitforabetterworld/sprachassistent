@@ -181,8 +181,8 @@ pnpm typecheck
 
 Der Pre-Commit-Hook (`pnpm install` richtet ihn ein) und die CI brechen bei Verstößen ab.
 
-- **Nur Framework-Bausteine:** keine nativen `button`/`input`/`select`/`textarea`, kein `style=`, keine eigenen CSS-Dateien, keine Arbitrary Values und Palettenfarben in Tailwind-Klassen (`veit-framework/scripts/no-custom-css.mjs`). Radix und `VeitDialog` nur über die Veit-Presets, keine `alert`/`confirm` (ESLint).
-- **Bearbeiten im Popup:** `VeitOverlayEditDialog` mit Draft (`useDialogFormBaseline`), Löschen über `deleteAction` im Footer. Klickbare Zeilen sind `VeitListItem`; Dialoge bleiben eingebunden und schalten nur `open`.
+- **Nur Framework-Bausteine:** keine nativen `button`/`input`/`select`/`textarea`, kein `style=`, keine eigenen CSS-Dateien, keine Arbitrary Values und Palettenfarben in Tailwind-Klassen (`veit-framework/scripts/no-custom-css.mjs`). Radix nur über die Veit-Presets, keine `alert`/`confirm` (ESLint).
+- **Bearbeiten im Popup:** `VeitPopup` mit Draft (`useVeitPopupForm`), Löschen über `remove`. Klickbare Zeilen sind `VeitListItem`; Dialoge bleiben eingebunden und schalten nur `open`.
 - **Texte:** alles Sichtbare kommt aus `apps/web/src/i18n` (de und en mit gleichen Schlüsseln), Datum über `@veit/intl`.
 - **Seiten unter 1000 Zeilen** (`check-page-loc.mjs`).
 - `pnpm lint`, `pnpm check:secrets`, `pnpm check:submodules`, `pnpm check:audit`; Rust: `cargo fmt --check` und `cargo clippy -- -D warnings`.

@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { VeitToastProvider } from "@veit/react-controls";
-import { createVeitDialogUnsavedConfirm, VeitDialogUnsavedConfirmProvider } from "@veit/react-dialog";
 import { veitAuthT, veitSsoRoutes } from "@veit/react-auth";
 import { ACCOUNT_URL, AuthProvider, LOGIN_URL } from "./api";
 import { I18nProvider, useI18n } from "./i18n";
@@ -13,6 +12,7 @@ import { AdminSettingsPage, AdminUsersPage } from "./pages/admin/AdminPages";
 import { DevicesPage } from "./pages/admin/DevicesPage";
 import { KeysPage } from "./pages/admin/KeysPage";
 import { McpPage } from "./pages/admin/McpPage";
+import { VeitPopupTextsProvider } from "@veit/react-dialog";
 import { ProvidersPage } from "./pages/admin/ProvidersPage";
 
 /** Texts of the sign-in pages in the app's language. */
@@ -27,22 +27,21 @@ function Toasts({ children }: { children: ReactNode }) {
   return <VeitToastProvider texts={{ close: t("close") }}>{children}</VeitToastProvider>;
 }
 
-/** Asked when an edit dialog with unsaved changes is closed. */
-function UnsavedConfirm({ children }: { children: ReactNode }) {
+/** Texts of the popups in the app's language. */
+function PopupTexts({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const value = useMemo(
-    () =>
-      createVeitDialogUnsavedConfirm({
-        title: t("unsavedTitle"),
-        message: t("unsavedMessage"),
-        saveLabel: t("save"),
-        confirmLabel: t("unsavedDiscard"),
-        cancelLabel: t("unsavedKeepEditing"),
-        closeAriaLabel: t("close"),
-      }),
+    () => ({
+      close: t("close"),
+      save: t("save"),
+      unsavedTitle: t("unsavedTitle"),
+      unsavedMessage: t("unsavedMessage"),
+      unsavedKeep: t("unsavedKeepEditing"),
+      unsavedDiscard: t("unsavedDiscard"),
+    }),
     [t],
   );
-  return <VeitDialogUnsavedConfirmProvider value={value}>{children}</VeitDialogUnsavedConfirmProvider>;
+  return <VeitPopupTextsProvider value={value}>{children}</VeitPopupTextsProvider>;
 }
 
 export function App() {
@@ -50,7 +49,7 @@ export function App() {
     <AuthProvider>
       <I18nProvider>
         <Toasts>
-        <UnsavedConfirm>
+        <PopupTexts>
           <Routes>
             <Route element={<SignedInLayout />}>
               <Route path="/chatbots" element={<DevicesPage />} />
@@ -83,7 +82,7 @@ export function App() {
             {veitSsoRoutes({ loginUrl: LOGIN_URL, accountUrl: ACCOUNT_URL, useT: useAuthT })}
             <Route path="*" element={<Navigate to="/chatbots" replace />} />
           </Routes>
-        </UnsavedConfirm>
+        </PopupTexts>
         </Toasts>
       </I18nProvider>
     </AuthProvider>

@@ -17,7 +17,7 @@ import {
   VeitSpinner,
   VeitStatusBadge,
 } from "@veit/react-controls";
-import { VeitOverlayEditDialog, useDialogFormBaseline, useManagedOverlayDialogBinding } from "@veit/react-dialog";
+import { useVeitPopupForm, VeitPopup } from "@veit/react-dialog";
 import { VeitSortableActivatorRow, VeitSortableVerticalList } from "@veit/react-dnd";
 import { adminApi, codeText, errorDetail, errorText, type Provider, type ProviderInput } from "../../api";
 import { ErrorDetails } from "./ErrorDetails";
@@ -102,7 +102,6 @@ function ProviderEditDialog({
   const { t, tf } = useI18n();
   const presetName = (key: string) => (PRESETS[key].nameKey ? t(PRESETS[key].nameKey!) : PRESETS[key].name);
   const fromPreset = (key: string) => toDraft({ ...PRESETS[key], name: presetName(key) });
-  const binding = useManagedOverlayDialogBinding(open, onClose);
   const initial = useMemo(() => (provider ? toDraft({ ...provider, api_key: "" }) : toDraft(PRESETS.groq)), [provider]);
   const [draft, setDraft] = useState<Draft>(initial);
   const [saving, setSaving] = useState(false);
@@ -118,7 +117,7 @@ function ProviderEditDialog({
     }
   }, [open, initial]);
   // The key stays empty unless a new one is typed; showing the stored one is not a change.
-  const { dirty, formBaseline } = useDialogFormBaseline({ draft, resolveBaseline: () => initial, resetDeps: [open, initial], track: open });
+  const { dirty, commitBaseline } = useVeitPopupForm({ draft, resolveBaseline: () => initial, resetDeps: [open, initial], track: open });
   const keyUrl = KEY_URLS[draft.base_url];
   // Tests run against the dialog's values, saved or not.
   const ready =
@@ -165,39 +164,19 @@ function ProviderEditDialog({
   };
 
   return (
-    <VeitOverlayEditDialog
-      binding={binding}
+    <VeitPopup
+      open={open}
+      onClose={onClose}
       title={provider ? tf("editDevice", { name: provider.name }) : t("newProvider")}
-      closeAriaLabel={t("close")}
-      variant="responsive"
       size="sm"
-      disabled={saving}
-      blockBackdropClose={saving}
-      footerProps={{
-        busy: saving,
-        dirty,
-        formBaseline,
-        saveRequiresDirty: provider !== null,
-        cancelLabel: t("cancel"),
-        saveLabel: provider ? t("save") : t("add"),
-        onSave: save,
-        deleteAction: provider
-          ? {
-              ariaLabel: t("deleteProvider"),
-              confirm: {
-                title: t("deleteProviderTitle"),
-                message: tf("deleteProviderText", { name: provider.name }),
-                confirmLabel: t("delete"),
-                cancelLabel: t("cancel"),
-                destructive: true,
-              },
-              onDelete: async () => {
+      busy={saving}
+      dirty={dirty}
+      saveUnchanged={provider === null}
+      save={{ label: provider ? t("save") : t("add"), onSave: save, onSaved: commitBaseline }}
+      remove={provider ? { label: t("deleteProvider"), onRemove: async () => {
                 await adminApi.deleteProvider(provider.id);
                 onSaved();
-              },
-            }
-          : undefined,
-      }}
+              }, confirm: { title: t("deleteProviderTitle"), message: tf("deleteProviderText", { name: provider.name }), confirmLabel: t("delete") } } : undefined}
     >
       <div className="flex flex-col gap-4">
         {!provider && (
@@ -277,7 +256,7 @@ function ProviderEditDialog({
         </VeitField>
         {error && <VeitAlert>{error}</VeitAlert>}
       </div>
-    </VeitOverlayEditDialog>
+    </VeitPopup>
   );
 }
 
